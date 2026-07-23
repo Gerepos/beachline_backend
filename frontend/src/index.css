@@ -25,34 +25,15 @@
 
   font: 16px/145% var(--sans);
   letter-spacing: 0.1px;
-  color-scheme: light dark;
+  /* Fixed light editorial palette by design (see design-demos/C-athletic-editorial.html) —
+     the hero panel is intentionally dark on purpose, not via prefers-color-scheme. */
+  color-scheme: light;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #171310;
-    --paper: #1d1712;
-    --sand: #171310;
-    --line: #3a2f24;
-    --text: #c9bca8;
-    --text-h: #f5ede0;
-    --bg: var(--sand);
-    --surface: var(--paper);
-    --border: var(--line);
-    --terracotta: #e07a44;
-    --terracotta-deep: #f0965f;
-    --accent: var(--terracotta);
-    --accent-bg: rgba(224, 122, 68, 0.15);
-    --accent-border: rgba(224, 122, 68, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
 }
 
 #root {
