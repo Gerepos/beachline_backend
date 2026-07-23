@@ -6,6 +6,7 @@ import { formatLabel, roundLabel } from '../labels'
 import MatchCard from './MatchCard'
 import ResultPanel from './ResultPanel'
 import GroupsPanel from './GroupsPanel'
+import StandingsExport from './StandingsExport'
 
 interface Props {
   code: string
@@ -25,6 +26,7 @@ export default function BracketView({ code, onBack }: Props) {
   const [bracket, setBracket] = useState<Bracket | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null)
+  const [showStandings, setShowStandings] = useState(false)
 
   useEffect(() => {
     getTournament(code)
@@ -71,6 +73,9 @@ export default function BracketView({ code, onBack }: Props) {
             {bracket.tournament.courts} · {formatLabel(bracket.tournament.format)}
           </h2>
         </div>
+        <button className="back-btn standings-btn" onClick={() => setShowStandings(true)}>
+          🏆 Endstand
+        </button>
       </div>
 
       <div className="bracket-layout">
@@ -163,6 +168,8 @@ export default function BracketView({ code, onBack }: Props) {
           }}
         />
       )}
+
+      {showStandings && <StandingsExport bracket={bracket} onClose={() => setShowStandings(false)} />}
     </div>
   )
 }
