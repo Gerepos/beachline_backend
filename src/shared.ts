@@ -1,8 +1,12 @@
+export type TournamentFormat = 'single_elim' | 'double_elim' | 'groups_ko'
+
 export interface Tournament {
   tournament_id?: number
   start: Date
   courts: string
   password: string
+  format?: TournamentFormat
+  court_count?: number
 }
 
 export interface Team {
@@ -11,4 +15,6 @@ export interface Team {
   group_id: number
   player1_name: string
   player2_name: string
+  seed_points?: number
+  seed_position?: number
 }

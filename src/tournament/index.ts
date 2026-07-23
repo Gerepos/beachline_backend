@@ -1,0 +1,24 @@
+import { BracketMatch, BracketTeam } from './types'
+import { buildSingleElimination } from './winnerBracket'
+import { buildDoubleElimination } from './doubleElimination'
+
+export * from './types'
+export { generateSeedOrder, nextPowerOfTwo, sortBySeed } from './seeding'
+export { buildSingleElimination } from './winnerBracket'
+export { buildDoubleElimination } from './doubleElimination'
+export { buildGroupStage, GroupStage } from './groupStage'
+export { assignCourts, ScheduledMatch } from './scheduler'
+
+export const MIN_TEAMS = 8
+
+export function buildKnockoutBracket(
+  format: 'single_elim' | 'double_elim',
+  teams: BracketTeam[]
+): BracketMatch[] {
+  if (teams.length < MIN_TEAMS) {
+    throw new Error(`Turnier braucht mindestens ${MIN_TEAMS} Teams`)
+  }
+  return format === 'double_elim'
+    ? buildDoubleElimination(teams)
+    : buildSingleElimination(teams)
+}
