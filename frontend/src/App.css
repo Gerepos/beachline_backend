@@ -369,14 +369,11 @@
   font-size: 15px;
 }
 
-.group-card ul {
-  list-style: none;
-  padding: 0;
-  margin: 8px 0 0;
-  font-size: 13px;
+.group-matches {
+  margin-top: 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .knockout {

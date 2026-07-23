@@ -14,7 +14,7 @@ export interface Team {
   tournament_id: number
   group_id: number
   player1_name: string
-  player2_name: string
+  player2_name: string | null
   seed_points: number | null
   seed_position: number | null
 }
@@ -56,7 +56,7 @@ export interface Bracket {
 
 export interface CreateTeamInput {
   player1_name: string
-  player2_name: string
+  player2_name?: string
   seed_points?: number
 }
 

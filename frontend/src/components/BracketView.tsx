@@ -78,6 +78,8 @@ export default function BracketView({ code, onBack }: Props) {
           groups={bracket.groups}
           teams={bracket.teams}
           matches={bracket.matches.filter((m) => m.bracket === 'group')}
+          courts={bracket.tournament.courts}
+          onSelectMatch={setSelectedMatch}
         />
 
         <div className="knockout">

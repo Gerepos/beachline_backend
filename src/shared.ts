@@ -20,7 +20,7 @@ export interface Team {
   tournament_id: number
   group_id: number
   player1_name: string
-  player2_name: string
+  player2_name?: string | null
   seed_points?: number
   seed_position?: number
 }

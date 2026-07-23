@@ -13,8 +13,12 @@ import { TournamentFormat } from '../shared'
 
 export interface CreateTeamInput {
   player1_name: string
-  player2_name: string
+  player2_name?: string | null
   seed_points?: number
+}
+
+function teamDisplayName(player1_name: string, player2_name?: string | null): string {
+  return player2_name ? `${player1_name} / ${player2_name}` : player1_name
 }
 
 export interface CreateTournamentInput {
@@ -80,7 +84,7 @@ async function insertTeamRow(
       tournamentId,
       groupId,
       team.player1_name,
-      team.player2_name,
+      team.player2_name ?? null,
       team.seed_points ?? null
     ]
   )
@@ -171,7 +175,7 @@ export async function createTournamentWithBracket(
       const groupCount = input.groupCount as number
       const placeholderTeams: BracketTeam[] = rankedTeams.map((t, idx) => ({
         id: idx + 1,
-        name: `${t.player1_name} / ${t.player2_name}`,
+        name: teamDisplayName(t.player1_name, t.player2_name),
         seed: idx + 1
       }))
       const { groups, matches } = buildGroupStage(placeholderTeams, groupCount)
@@ -238,7 +242,7 @@ export async function createTournamentWithBracket(
 
       const bracketTeams: BracketTeam[] = teamRows.map((row, idx) => ({
         id: row.team_id,
-        name: `${row.player1_name} / ${row.player2_name}`,
+        name: teamDisplayName(row.player1_name, row.player2_name),
         seed: idx + 1
       }))
 

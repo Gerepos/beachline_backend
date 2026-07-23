@@ -1,13 +1,15 @@
 import type { Group, Match, Team } from '../types'
-import { teamName } from '../teamName'
+import MatchCard from './MatchCard'
 
 interface Props {
   groups: Group[]
   teams: Team[]
   matches: Match[]
+  courts: string
+  onSelectMatch: (match: Match) => void
 }
 
-export default function GroupsPanel({ groups, teams, matches }: Props) {
+export default function GroupsPanel({ groups, teams, matches, courts, onSelectMatch }: Props) {
   if (groups.length === 0) return null
 
   return (
@@ -17,14 +19,17 @@ export default function GroupsPanel({ groups, teams, matches }: Props) {
         return (
           <div key={group.group_id} className="group-card">
             <h4>{group.name}</h4>
-            <ul>
+            <div className="group-matches">
               {groupMatches.map((m) => (
-                <li key={m.match_id}>
-                  {teamName(teams, m.team1_id)} vs {teamName(teams, m.team2_id)}
-                  {m.status === 'done' && ' ✓'}
-                </li>
+                <MatchCard
+                  key={m.match_id}
+                  match={m}
+                  teams={teams}
+                  courts={courts}
+                  onClick={() => onSelectMatch(m)}
+                />
               ))}
-            </ul>
+            </div>
           </div>
         )
       })}

@@ -1,7 +1,7 @@
 import { Tournament, Team, Group } from 'shared'
 import Pool from './pool'
 
-async function executeInsert(query: string, values: (string | number)[]) {
+async function executeInsert(query: string, values: (string | number | null)[]) {
   try {
     const client = await Pool.connect()
     const res = await client.query(query, values)
@@ -46,7 +46,7 @@ export function insertTeam(team: Team) {
           $2,
           $3,
           $4) RETURNING *;`,
-    [team.tournament_id, team.group_id, team.player1_name, team.player2_name]
+    [team.tournament_id, team.group_id, team.player1_name, team.player2_name ?? null]
   )
 }
 

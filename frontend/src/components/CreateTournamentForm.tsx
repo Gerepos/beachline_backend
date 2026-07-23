@@ -48,7 +48,10 @@ export default function CreateTournamentForm({ onCreated }: Props) {
         format,
         court_count: courtCount,
         groupCount: format === 'groups_ko' ? groupCount : undefined,
-        teams
+        teams: teams.map((t) => ({
+          ...t,
+          player2_name: t.player2_name?.trim() || undefined
+        }))
       })
       onCreated(password)
     } catch (err) {
@@ -113,10 +116,9 @@ export default function CreateTournamentForm({ onCreated }: Props) {
             required
           />
           <input
-            placeholder="Spieler 2"
-            value={team.player2_name}
+            placeholder="Spieler 2 (optional)"
+            value={team.player2_name ?? ''}
             onChange={(e) => updateTeam(i, 'player2_name', e.target.value)}
-            required
           />
           <input
             placeholder="Punkte (optional)"
