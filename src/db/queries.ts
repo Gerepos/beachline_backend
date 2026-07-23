@@ -50,7 +50,7 @@ export function insertTeam(team: Team) {
   )
 }
 
-function formatToTimestamp(date: Date) {
+export function formatToTimestamp(date: Date) {
   function zeroPad(d: string | number) {
     return ('0' + d).slice(-2)
   }

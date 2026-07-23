@@ -1,0 +1,287 @@
+import { PoolClient } from 'pg'
+import Pool from './pool'
+import { formatToTimestamp } from './queries'
+import {
+  BracketTeam,
+  ScheduledMatch,
+  buildGroupStage,
+  buildKnockoutBracket,
+  assignCourts,
+  MIN_TEAMS
+} from '../tournament'
+import { TournamentFormat } from '../shared'
+
+export interface CreateTeamInput {
+  player1_name: string
+  player2_name: string
+  seed_points?: number
+}
+
+export interface CreateTournamentInput {
+  start: Date
+  courts: string
+  password: string
+  format: TournamentFormat
+  court_count: number
+  groupCount?: number
+  teams: CreateTeamInput[]
+}
+
+// Ranks teams by seed_points (best first) when every team has one, otherwise
+// keeps the order the caller submitted them in (manual seeding).
+function rankTeams(teams: CreateTeamInput[]): CreateTeamInput[] {
+  const allHavePoints = teams.every((t) => typeof t.seed_points === 'number')
+  if (!allHavePoints) return teams
+  return [...teams].sort(
+    (a, b) => (b.seed_points as number) - (a.seed_points as number)
+  )
+}
+
+async function insertTournamentRow(
+  client: PoolClient,
+  input: CreateTournamentInput
+) {
+  const res = await client.query(
+    `INSERT INTO "Tournaments" (start, courts, password, format, court_count)
+     VALUES ($1, $2, $3, $4, $5) RETURNING *;`,
+    [
+      formatToTimestamp(input.start),
+      input.courts,
+      input.password,
+      input.format,
+      input.court_count
+    ]
+  )
+  return res.rows[0]
+}
+
+async function insertGroupRow(
+  client: PoolClient,
+  tournamentId: number,
+  name: string
+) {
+  const res = await client.query(
+    `INSERT INTO "Groups" (tournament_id, name) VALUES ($1, $2) RETURNING *;`,
+    [tournamentId, name]
+  )
+  return res.rows[0]
+}
+
+async function insertTeamRow(
+  client: PoolClient,
+  tournamentId: number,
+  groupId: number,
+  team: CreateTeamInput
+) {
+  const res = await client.query(
+    `INSERT INTO "Teams" (tournament_id, group_id, player1_name, player2_name, seed_points)
+     VALUES ($1, $2, $3, $4, $5) RETURNING *;`,
+    [
+      tournamentId,
+      groupId,
+      team.player1_name,
+      team.player2_name,
+      team.seed_points ?? null
+    ]
+  )
+  return res.rows[0]
+}
+
+// Two-pass insert: matches reference each other (winner advances to X, loser
+// drops to Y), so real DB ids only exist after the first pass. The second
+// pass wires up next_match_id / loser_next_match_id using those real ids.
+async function persistMatches(
+  client: PoolClient,
+  tournamentId: number,
+  matches: ScheduledMatch[],
+  groupDbIdByIndex: Map<number, number> | null
+): Promise<Map<number, number>> {
+  const dbIdByLocalId = new Map<number, number>()
+
+  for (const m of matches) {
+    const groupDbId =
+      groupDbIdByIndex && m.groupId !== undefined
+        ? groupDbIdByIndex.get(m.groupId) ?? null
+        : null
+    const res = await client.query(
+      `INSERT INTO "Matches"
+        (tournament_id, bracket, round, position, group_id, court_number, court_order,
+         team1_id, team2_id, winner_id, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING match_id`,
+      [
+        tournamentId,
+        m.bracket,
+        m.round,
+        m.id,
+        groupDbId,
+        m.court,
+        m.courtOrder,
+        m.team1?.id ?? null,
+        m.team2?.id ?? null,
+        m.winner?.id ?? null,
+        m.isBye ? 'bye' : 'pending'
+      ]
+    )
+    dbIdByLocalId.set(m.id, res.rows[0].match_id)
+  }
+
+  for (const m of matches) {
+    if (m.nextMatchId !== null || m.loserNextMatchId !== null) {
+      await client.query(
+        `UPDATE "Matches"
+         SET next_match_id = $1, next_slot = $2, loser_next_match_id = $3, loser_next_slot = $4
+         WHERE match_id = $5`,
+        [
+          m.nextMatchId !== null ? dbIdByLocalId.get(m.nextMatchId) : null,
+          m.nextSlot,
+          m.loserNextMatchId !== null
+            ? dbIdByLocalId.get(m.loserNextMatchId)
+            : null,
+          m.loserNextSlot,
+          dbIdByLocalId.get(m.id)
+        ]
+      )
+    }
+  }
+
+  return dbIdByLocalId
+}
+
+export async function createTournamentWithBracket(
+  input: CreateTournamentInput
+) {
+  if (input.teams.length < MIN_TEAMS) {
+    throw new Error(`Turnier braucht mindestens ${MIN_TEAMS} Teams`)
+  }
+  if (
+    input.format === 'groups_ko' &&
+    (!input.groupCount || input.groupCount < 1)
+  ) {
+    throw new Error('groupCount ist für format "groups_ko" erforderlich')
+  }
+
+  const client = await Pool.connect()
+  try {
+    await client.query('BEGIN')
+
+    const tournament = await insertTournamentRow(client, input)
+    const rankedTeams = rankTeams(input.teams)
+
+    if (input.format === 'groups_ko') {
+      const groupCount = input.groupCount as number
+      const placeholderTeams: BracketTeam[] = rankedTeams.map((t, idx) => ({
+        id: idx + 1,
+        name: `${t.player1_name} / ${t.player2_name}`,
+        seed: idx + 1
+      }))
+      const { groups, matches } = buildGroupStage(placeholderTeams, groupCount)
+
+      const groupDbIdByIndex = new Map<number, number>()
+      const teamDbIdByPlaceholder = new Map<number, number>()
+      for (let groupIndex = 0; groupIndex < groups.length; groupIndex++) {
+        const groupRow = await insertGroupRow(
+          client,
+          tournament.tournament_id,
+          `Gruppe ${String.fromCharCode(65 + groupIndex)}`
+        )
+        groupDbIdByIndex.set(groupIndex, groupRow.group_id)
+        for (const placeholderTeam of groups[groupIndex]) {
+          const inputTeam = rankedTeams[placeholderTeam.id - 1]
+          const teamRow = await insertTeamRow(
+            client,
+            tournament.tournament_id,
+            groupRow.group_id,
+            inputTeam
+          )
+          teamDbIdByPlaceholder.set(placeholderTeam.id, teamRow.team_id)
+        }
+      }
+
+      const realMatches: ScheduledMatch[] = matches.map((m) => ({
+        ...m,
+        team1: m.team1 && {
+          ...m.team1,
+          id: teamDbIdByPlaceholder.get(m.team1.id) as number
+        },
+        team2: m.team2 && {
+          ...m.team2,
+          id: teamDbIdByPlaceholder.get(m.team2.id) as number
+        },
+        winner: null,
+        court: null,
+        courtOrder: null
+      }))
+      const scheduled = assignCourts(realMatches, input.court_count)
+      await persistMatches(
+        client,
+        tournament.tournament_id,
+        scheduled,
+        groupDbIdByIndex
+      )
+    } else {
+      const defaultGroup = await insertGroupRow(
+        client,
+        tournament.tournament_id,
+        'Teilnehmer'
+      )
+      const teamRows = []
+      for (const t of rankedTeams) {
+        teamRows.push(
+          await insertTeamRow(
+            client,
+            tournament.tournament_id,
+            defaultGroup.group_id,
+            t
+          )
+        )
+      }
+
+      const bracketTeams: BracketTeam[] = teamRows.map((row, idx) => ({
+        id: row.team_id,
+        name: `${row.player1_name} / ${row.player2_name}`,
+        seed: idx + 1
+      }))
+
+      const matches = buildKnockoutBracket(
+        input.format as 'single_elim' | 'double_elim',
+        bracketTeams
+      )
+      const scheduled = assignCourts(matches, input.court_count)
+      await persistMatches(client, tournament.tournament_id, scheduled, null)
+    }
+
+    await client.query('COMMIT')
+    return tournament
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
+}
+
+export async function getTournamentByCode(code: string) {
+  const res = await Pool.query(
+    `SELECT * FROM "Tournaments" WHERE password = $1`,
+    [code]
+  )
+  return res.rows[0] ?? null
+}
+
+export async function getBracket(tournamentId: number) {
+  const [teams, groups, matches] = await Promise.all([
+    Pool.query(
+      `SELECT * FROM "Teams" WHERE tournament_id = $1 ORDER BY team_id`,
+      [tournamentId]
+    ),
+    Pool.query(
+      `SELECT * FROM "Groups" WHERE tournament_id = $1 ORDER BY group_id`,
+      [tournamentId]
+    ),
+    Pool.query(
+      `SELECT * FROM "Matches" WHERE tournament_id = $1 ORDER BY round, position`,
+      [tournamentId]
+    )
+  ])
+  return { teams: teams.rows, groups: groups.rows, matches: matches.rows }
+}
