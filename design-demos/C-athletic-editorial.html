@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Richtung C · Athletic Editorial</title>
+<style>
+  :root {
+    --sand: #F2E9DC;
+    --terracotta: #C4551F;
+    --terracotta-deep: #8F3A12;
+    --ink: #241C15;
+    --paper: #FBF6EE;
+    --line: #DDD0BC;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--sand); color: var(--ink);
+    font-family: 'Inter', -apple-system, sans-serif;
+    display: grid; grid-template-columns: 1.1fr 1fr;
+  }
+  @media (max-width: 900px) { body { grid-template-columns: 1fr; } }
+
+  .hero {
+    position: relative; padding: 56px 48px; display: flex; flex-direction: column; justify-content: space-between;
+    background: var(--ink); color: var(--paper); overflow: hidden;
+  }
+  .hero-bg {
+    position: absolute; inset: 0; opacity: 0.5;
+    background: radial-gradient(circle at 80% 20%, rgba(196,85,31,0.4), transparent 60%);
+    transition: transform 0.2s ease-out;
+  }
+  .kicker { font: 700 12px/1 'JetBrains Mono', monospace; letter-spacing: 2px; text-transform: uppercase; color: var(--terracotta);
+    opacity: 0; animation: rise 0.6s ease-out forwards; position: relative; }
+  h1 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: clamp(44px, 6vw, 84px); line-height: 0.95; letter-spacing: -2px; margin: 20px 0;
+    opacity: 0; animation: rise 0.7s cubic-bezier(0.34,1.56,0.64,1) 0.1s forwards; position: relative;
+  }
+  .hero p { font-size: 15px; max-width: 360px; color: #CBBFAE; line-height: 1.6;
+    opacity: 0; animation: rise 0.6s ease-out 0.2s forwards; position: relative; }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+
+  .stat-strip { display: flex; gap: 32px; margin-top: 40px; position: relative;
+    opacity: 0; animation: rise 0.6s ease-out 0.3s forwards; }
+  .stat { border-top: 2px solid var(--terracotta); padding-top: 10px; }
+  .stat b { display: block; font-family: 'Fraunces', serif; font-size: 28px; }
+  .stat span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: #9C8F7C; }
+
+  .ball {
+    position: absolute; bottom: 40px; right: 60px; width: 90px; height: 90px; border-radius: 50%;
+    background: var(--paper);
+    background-image: conic-gradient(from 20deg, transparent 0 85deg, var(--terracotta) 85deg 95deg, transparent 95deg 175deg, var(--terracotta) 175deg 185deg, transparent 185deg 265deg, var(--terracotta) 265deg 275deg, transparent 275deg 355deg, var(--terracotta) 355deg 360deg);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    animation: bounce 2.4s cubic-bezier(0.5,0,0.5,1) infinite;
+  }
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    45% { transform: translateY(-60px) rotate(160deg); }
+    70% { transform: translateY(0) rotate(220deg); }
+    85% { transform: translateY(-14px) rotate(260deg); }
+  }
+
+  .panel { padding: 56px 48px; display: flex; flex-direction: column; justify-content: center; background: var(--paper); }
+  .tabs { display: flex; gap: 0; margin-bottom: 28px; border-bottom: 2px solid var(--line);
+    opacity: 0; animation: rise 0.5s ease-out 0.15s forwards; }
+  .tabs button {
+    font: 700 13px/1 inherit; padding: 12px 4px; margin-right: 28px; border: none; background: transparent;
+    color: #9C8F7C; cursor: pointer; text-transform: uppercase; letter-spacing: 0.6px;
+    border-bottom: 2px solid transparent; margin-bottom: -2px; transition: color 0.2s ease, border-color 0.2s ease;
+  }
+  .tabs button.active { color: var(--terracotta-deep); border-color: var(--terracotta); }
+
+  .card { opacity: 0; animation: rise 0.6s ease-out 0.25s forwards; }
+  .card h2 { font-family: 'Fraunces', serif; font-size: 24px; margin: 0 0 24px; }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 700; color: #7A6F5E; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.7px; }
+  input, select {
+    font: 15px inherit; padding: 12px 4px; border: none; border-bottom: 2px solid var(--line);
+    background: transparent; color: var(--ink); transition: border-color 0.25s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  input:focus, select:focus { outline: none; border-color: var(--terracotta); }
+  .team-row { display: grid; grid-template-columns: 1fr 1fr 90px auto; gap: 10px; margin-bottom: 10px; align-items: end; }
+  .team-row input { padding: 8px 2px; font-size: 13px; }
+  .remove-btn { border: none; background: transparent; color: var(--terracotta); font-weight: 700; cursor: pointer; font-size: 16px; transition: transform 0.15s cubic-bezier(0.34,1.56,0.64,1); }
+  .remove-btn:hover { transform: scale(1.2) rotate(90deg); }
+  .add-btn {
+    background: transparent; border: none; color: var(--terracotta-deep); font-weight: 700; cursor: pointer;
+    padding: 8px 0; font-size: 13px; text-decoration: underline; text-underline-offset: 4px;
+  }
+  .submit-btn {
+    margin-top: 24px; padding: 16px 32px; border: none; border-radius: 999px;
+    background: var(--terracotta); color: var(--paper); font-weight: 700; font-size: 14px; cursor: pointer;
+    letter-spacing: 0.4px; transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1), background 0.2s ease;
+  }
+  .submit-btn:hover { transform: scale(1.05) translateY(-2px); background: var(--terracotta-deep); }
+  .submit-btn:active { transform: scale(0.97); }
+
+  .tag { position: fixed; bottom: 16px; left: 16px; font: 11px monospace; color: #B5A88F; z-index: 2; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div class="hero-bg" id="heroBg"></div>
+  <div>
+    <div class="kicker">Beach Volleyball · Turnierplanung</div>
+    <h1>Beachline<br/>Turnierbaum</h1>
+    <p>Richtung C · warme sportliche Editorial-Ästhetik, Nike-Energie trifft Braun-Präzision</p>
+    <div class="stat-strip">
+      <div class="stat"><b>8+</b><span>Teams min.</span></div>
+      <div class="stat"><b>3</b><span>Formate</span></div>
+      <div class="stat"><b>Live</b><span>Ergebnisse</span></div>
+    </div>
+  </div>
+  <div class="ball"></div>
+</div>
+
+<div class="panel">
+  <div class="tabs">
+    <button>Turnier öffnen</button>
+    <button class="active">Neues Turnier</button>
+  </div>
+  <div class="card">
+    <h2>Neues Turnier anlegen</h2>
+    <label>Zugangscode<input value="lolo2" /></label>
+    <label>Felder (Courts, Bezeichnung)<input value="4" /></label>
+    <label>Anzahl Felder<input value="4" /></label>
+    <label>Format
+      <select><option>Double Elimination</option></select>
+    </label>
+
+    <h2 style="font-size:16px; margin-top: 28px;">Teams (8)</h2>
+    <div class="team-row">
+      <input placeholder="Spieler 1" /><input placeholder="Spieler 2" /><input placeholder="Punkte" /><button class="remove-btn">✕</button>
+    </div>
+    <div class="team-row">
+      <input placeholder="Spieler 1" /><input placeholder="Spieler 2" /><input placeholder="Punkte" /><button class="remove-btn">✕</button>
+    </div>
+    <button class="add-btn">+ Team hinzufügen</button>
+    <br/>
+    <button class="submit-btn">Turnier anlegen →</button>
+  </div>
+</div>
+
+<div class="tag">Richtung C · Athletic Editorial (Nike × Braun)</div>
+
+<script>
+  document.addEventListener('mousemove', (e) => {
+    const x = (e.clientX / window.innerWidth - 0.5);
+    const y = (e.clientY / window.innerHeight - 0.5);
+    document.getElementById('heroBg').style.transform = `translate(${x * 24}px, ${y * 24}px)`;
+  });
+</script>
+</body>
+</html>

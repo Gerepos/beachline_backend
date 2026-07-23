@@ -61,10 +61,15 @@ export default function BracketView({ code, onBack }: Props) {
   return (
     <div className="bracket-view">
       <div className="bracket-header">
-        <button onClick={onBack}>← Zurück</button>
-        <h2>
-          {bracket.tournament.courts} · {bracket.tournament.format}
-        </h2>
+        <button className="back-btn" onClick={onBack}>
+          ← Zurück
+        </button>
+        <div>
+          <div className="kicker">Beachline Turnierbaum</div>
+          <h2>
+            {bracket.tournament.courts} · {bracket.tournament.format}
+          </h2>
+        </div>
       </div>
 
       <div className="bracket-layout">

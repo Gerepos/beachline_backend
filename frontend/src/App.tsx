@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import CodeEntry from './components/CodeEntry'
+import Landing from './components/Landing'
 import BracketView from './components/BracketView'
 import './App.css'
 
@@ -8,11 +8,10 @@ function App() {
 
   return (
     <div className="app">
-      <h1>Beachline Turnierbaum</h1>
       {code ? (
         <BracketView code={code} onBack={() => setCode(null)} />
       ) : (
-        <CodeEntry onOpen={setCode} />
+        <Landing onOpen={setCode} />
       )}
     </div>
   )

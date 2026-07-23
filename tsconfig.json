@@ -24,6 +24,7 @@
     "./.github",
     "./pm2",
     "./frontend",
-    "./public"
+    "./public",
+    "./design-demos"
   ]
 }
