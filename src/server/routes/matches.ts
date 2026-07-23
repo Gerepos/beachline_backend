@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { addSetResult, undoLastSet } from '../../db/matchQueries'
+import { broadcastMatchUpdate } from '../realtime'
 
 const router = Router()
 
@@ -20,6 +21,7 @@ router.post('/:id/result', async (req, res) => {
 
   try {
     const match = await addSetResult(matchId, points_team1, points_team2)
+    broadcastMatchUpdate(match.tournament_id, match)
     res.status(200).json(match)
   } catch (err) {
     res.status(400).json({ error: (err as Error).message })
@@ -35,6 +37,7 @@ router.post('/:id/undo', async (req, res) => {
 
   try {
     const match = await undoLastSet(matchId)
+    broadcastMatchUpdate(match.tournament_id, match)
     res.status(200).json(match)
   } catch (err) {
     res.status(400).json({ error: (err as Error).message })
