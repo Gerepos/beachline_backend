@@ -1,13 +1,15 @@
 import type { Match, Team } from '../types'
 import { teamName } from '../teamName'
+import { courtLabel } from '../labels'
 
 interface Props {
   match: Match
   teams: Team[]
+  courts: string
   onClick: () => void
 }
 
-export default function MatchCard({ match, teams, onClick }: Props) {
+export default function MatchCard({ match, teams, courts, onClick }: Props) {
   const isBye = match.status === 'bye'
   return (
     <button className={`match-card status-${match.status}`} onClick={onClick} disabled={isBye}>
@@ -19,7 +21,7 @@ export default function MatchCard({ match, teams, onClick }: Props) {
       </div>
       {match.court_number && (
         <div className="court-info">
-          Feld {match.court_number} · #{match.court_order}
+          Feld {courtLabel(courts, match.court_number)} · #{match.court_order}
         </div>
       )}
     </button>

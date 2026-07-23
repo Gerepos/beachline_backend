@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getTournament } from '../api'
 import type { Bracket, Match } from '../types'
 import { useRealtime } from '../hooks/useRealtime'
+import { formatLabel } from '../labels'
 import MatchCard from './MatchCard'
 import ResultPanel from './ResultPanel'
 import GroupsPanel from './GroupsPanel'
@@ -67,7 +68,7 @@ export default function BracketView({ code, onBack }: Props) {
         <div>
           <div className="kicker">Beachline Turnierbaum</div>
           <h2>
-            {bracket.tournament.courts} · {bracket.tournament.format}
+            {bracket.tournament.courts} · {formatLabel(bracket.tournament.format)}
           </h2>
         </div>
       </div>
@@ -92,6 +93,7 @@ export default function BracketView({ code, onBack }: Props) {
                         key={m.match_id}
                         match={m}
                         teams={bracket.teams}
+                        courts={bracket.tournament.courts}
                         onClick={() => setSelectedMatch(m)}
                       />
                     ))}
@@ -113,6 +115,7 @@ export default function BracketView({ code, onBack }: Props) {
                         key={m.match_id}
                         match={m}
                         teams={bracket.teams}
+                        courts={bracket.tournament.courts}
                         onClick={() => setSelectedMatch(m)}
                       />
                     ))}
@@ -131,6 +134,7 @@ export default function BracketView({ code, onBack }: Props) {
                     key={m.match_id}
                     match={m}
                     teams={bracket.teams}
+                    courts={bracket.tournament.courts}
                     onClick={() => setSelectedMatch(m)}
                   />
                 ))}

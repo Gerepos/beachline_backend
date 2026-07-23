@@ -72,6 +72,20 @@ async function clearPropagation(client: PoolClient, match: MatchRow) {
   }
 }
 
+// The submitted match's own row is always in the WS payload, but a decided
+// match also silently updates its next-round row(s) - those need to be
+// broadcast too or the live bracket view never shows the new round.
+async function getAffectedMatches(client: PoolClient, match: MatchRow) {
+  const ids = [match.next_match_id, match.loser_next_match_id].filter(
+    (id): id is number => id !== null
+  )
+  const affected = []
+  for (const id of ids) {
+    affected.push(await getMatchRow(client, id))
+  }
+  return affected
+}
+
 async function hasAnySets(
   client: PoolClient,
   matchId: number | null
@@ -129,9 +143,10 @@ export async function addSetResult(
       { set_number: nextSetNumber, points_team1, points_team2 }
     ]
     await applyResult(client, match, updatedSets)
+    const affected = await getAffectedMatches(client, match)
 
     await client.query('COMMIT')
-    return getMatchRow(client, matchId)
+    return { match: await getMatchRow(client, matchId), affected }
   } catch (err) {
     await client.query('ROLLBACK')
     throw err
@@ -173,9 +188,10 @@ export async function undoLastSet(matchId: number) {
     }
     const remainingSets = activeSets.slice(0, -1)
     await applyResult(client, match, remainingSets)
+    const affected = await getAffectedMatches(client, match)
 
     await client.query('COMMIT')
-    return getMatchRow(client, matchId)
+    return { match: await getMatchRow(client, matchId), affected }
   } catch (err) {
     await client.query('ROLLBACK')
     throw err

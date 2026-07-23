@@ -85,8 +85,8 @@ export default function CreateTournamentForm({ onCreated }: Props) {
       <label>
         Format
         <select value={format} onChange={(e) => setFormat(e.target.value as TournamentFormat)}>
-          <option value="single_elim">Single Elimination</option>
-          <option value="double_elim">Double Elimination</option>
+          <option value="single_elim">Single Out</option>
+          <option value="double_elim">Double Out</option>
           <option value="groups_ko">Gruppenphase + K.O.</option>
         </select>
       </label>
