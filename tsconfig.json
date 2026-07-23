@@ -4,9 +4,6 @@
   },
   "compilerOptions": {
     "baseUrl": "./src",
-    "paths": {
-      "c": ["/controllers"] // This mapping is relative to "baseUrl"
-    },
     "target": "es6",
     "module": "CommonJS",
     "lib": ["es6"],

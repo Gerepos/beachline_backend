@@ -47,6 +47,6 @@ function formatToTimestamp(date: Date) {
 
   // 2016-06-22 19:10
   return `${date.getFullYear()}-${zeroPad(date.getMonth() + 1)}-${zeroPad(
-    date.getDay()
+    date.getDate()
   )} ${zeroPad(date.getHours())}:${zeroPad(date.getMinutes())}`
 }
