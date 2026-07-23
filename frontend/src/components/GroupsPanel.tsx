@@ -1,4 +1,4 @@
-import type { Group, Match, Team } from '../types'
+import type { Group, Match, SetResult, Team } from '../types'
 import MatchCard from './MatchCard'
 
 interface Props {
@@ -6,10 +6,11 @@ interface Props {
   teams: Team[]
   matches: Match[]
   courts: string
+  sets: SetResult[]
   onSelectMatch: (match: Match) => void
 }
 
-export default function GroupsPanel({ groups, teams, matches, courts, onSelectMatch }: Props) {
+export default function GroupsPanel({ groups, teams, matches, courts, sets, onSelectMatch }: Props) {
   if (groups.length === 0) return null
 
   return (
@@ -26,6 +27,7 @@ export default function GroupsPanel({ groups, teams, matches, courts, onSelectMa
                   match={m}
                   teams={teams}
                   courts={courts}
+                  sets={sets}
                   onClick={() => onSelectMatch(m)}
                 />
               ))}

@@ -1,4 +1,4 @@
-import type { Match, Team } from '../types'
+import type { Match, SetResult, Team } from '../types'
 import { teamName } from '../teamName'
 import { courtLabel } from '../labels'
 
@@ -6,19 +6,42 @@ interface Props {
   match: Match
   teams: Team[]
   courts: string
+  sets: SetResult[]
   onClick: () => void
 }
 
-export default function MatchCard({ match, teams, courts, onClick }: Props) {
+export default function MatchCard({ match, teams, courts, sets, onClick }: Props) {
   const isBye = match.status === 'bye'
+  const matchSets = sets
+    .filter((s) => s.match_id === match.match_id)
+    .sort((a, b) => a.set_number - b.set_number)
+
+  const setsWon1 = matchSets.filter((s) => s.points_team1 > s.points_team2).length
+  const setsWon2 = matchSets.filter((s) => s.points_team2 > s.points_team1).length
+
   return (
     <button className={`match-card status-${match.status}`} onClick={onClick} disabled={isBye}>
-      <div className={match.winner_id !== null && match.winner_id === match.team1_id ? 'winner' : ''}>
-        {teamName(teams, match.team1_id)}
+      <div className="match-team-row">
+        <div className={match.winner_id !== null && match.winner_id === match.team1_id ? 'winner' : ''}>
+          {teamName(teams, match.team1_id)}
+        </div>
+        {matchSets.length > 0 && (
+          <div className="set-points">{matchSets.map((s) => s.points_team1).join(' · ')}</div>
+        )}
       </div>
-      <div className={match.winner_id !== null && match.winner_id === match.team2_id ? 'winner' : ''}>
-        {teamName(teams, match.team2_id)}
+      <div className="match-team-row">
+        <div className={match.winner_id !== null && match.winner_id === match.team2_id ? 'winner' : ''}>
+          {teamName(teams, match.team2_id)}
+        </div>
+        {matchSets.length > 0 && (
+          <div className="set-points">{matchSets.map((s) => s.points_team2).join(' · ')}</div>
+        )}
       </div>
+      {matchSets.length > 0 && (
+        <div className="sets-won">
+          Sätze {setsWon1}:{setsWon2}
+        </div>
+      )}
       {match.court_number && (
         <div className="court-info">
           Feld {courtLabel(courts, match.court_number)} · #{match.court_order}

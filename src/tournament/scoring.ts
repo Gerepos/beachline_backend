@@ -4,11 +4,34 @@ export interface SetScore {
   points_team2: number
 }
 
+export const SET_POINTS_TO_WIN = 21
+// Best-of-3: sets 1+2 play to 21, the deciding 3rd set only to 15 (official
+// beach volleyball rule) - both always require a 2-point lead.
+export const DECIDING_SET_POINTS_TO_WIN = 15
+export const SET_MIN_POINT_LEAD = 2
+
+// Win at the target score or higher, but only with a lead of at least 2
+// (so 21:20 isn't decided yet - it continues to 22:20, 23:21, ...).
 export function setWinner(set: SetScore): 1 | 2 {
-  if (set.points_team1 === set.points_team2) {
+  const { points_team1, points_team2, set_number } = set
+  if (points_team1 === points_team2) {
     throw new Error('Ein Satz kann nicht unentschieden enden')
   }
-  return set.points_team1 > set.points_team2 ? 1 : 2
+
+  const target = set_number >= 3 ? DECIDING_SET_POINTS_TO_WIN : SET_POINTS_TO_WIN
+  const winnerPoints = Math.max(points_team1, points_team2)
+  const loserPoints = Math.min(points_team1, points_team2)
+
+  if (winnerPoints < target) {
+    throw new Error(`Ein Satz braucht mindestens ${target} Punkte zum Gewinnen`)
+  }
+  if (winnerPoints - loserPoints < SET_MIN_POINT_LEAD) {
+    throw new Error(
+      `Ein Satz muss mit mindestens ${SET_MIN_POINT_LEAD} Punkten Vorsprung gewonnen werden`
+    )
+  }
+
+  return points_team1 > points_team2 ? 1 : 2
 }
 
 // Best-of-3: the match is decided once one team has won two sets.

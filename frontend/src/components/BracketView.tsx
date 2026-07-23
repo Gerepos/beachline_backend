@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { getTournament } from '../api'
 import type { Bracket, Match } from '../types'
 import { useRealtime } from '../hooks/useRealtime'
-import { formatLabel } from '../labels'
+import { formatLabel, roundLabel } from '../labels'
 import MatchCard from './MatchCard'
 import ResultPanel from './ResultPanel'
 import GroupsPanel from './GroupsPanel'
@@ -79,6 +79,7 @@ export default function BracketView({ code, onBack }: Props) {
           teams={bracket.teams}
           matches={bracket.matches.filter((m) => m.bracket === 'group')}
           courts={bracket.tournament.courts}
+          sets={bracket.sets}
           onSelectMatch={setSelectedMatch}
         />
 
@@ -89,13 +90,14 @@ export default function BracketView({ code, onBack }: Props) {
               <div className="rounds">
                 {winnerRounds.map(([round, matches]) => (
                   <div className="round-column" key={`w-${round}`}>
-                    <h4>Runde {round}</h4>
+                    <h4>{roundLabel(matches.length, round)}</h4>
                     {matches.map((m) => (
                       <MatchCard
                         key={m.match_id}
                         match={m}
                         teams={bracket.teams}
                         courts={bracket.tournament.courts}
+                        sets={bracket.sets}
                         onClick={() => setSelectedMatch(m)}
                       />
                     ))}
@@ -118,6 +120,7 @@ export default function BracketView({ code, onBack }: Props) {
                         match={m}
                         teams={bracket.teams}
                         courts={bracket.tournament.courts}
+                        sets={bracket.sets}
                         onClick={() => setSelectedMatch(m)}
                       />
                     ))}
@@ -137,6 +140,7 @@ export default function BracketView({ code, onBack }: Props) {
                     match={m}
                     teams={bracket.teams}
                     courts={bracket.tournament.courts}
+                    sets={bracket.sets}
                     onClick={() => setSelectedMatch(m)}
                   />
                 ))}
@@ -152,12 +156,10 @@ export default function BracketView({ code, onBack }: Props) {
           teams={bracket.teams}
           onClose={() => setSelectedMatch(null)}
           onUpdated={(m) => {
-            setBracket((prev) =>
-              prev
-                ? { ...prev, matches: prev.matches.map((x) => (x.match_id === m.match_id ? m : x)) }
-                : prev
-            )
             setSelectedMatch(m)
+            // re-fetch: a result/undo also changes Sets, which the WS
+            // broadcast doesn't carry - only a full reload picks those up.
+            getTournament(code).then(setBracket)
           }}
         />
       )}

@@ -273,7 +273,7 @@ export async function getTournamentByCode(code: string) {
 }
 
 export async function getBracket(tournamentId: number) {
-  const [teams, groups, matches] = await Promise.all([
+  const [teams, groups, matches, sets] = await Promise.all([
     Pool.query(
       `SELECT * FROM "Teams" WHERE tournament_id = $1 ORDER BY team_id`,
       [tournamentId]
@@ -285,7 +285,14 @@ export async function getBracket(tournamentId: number) {
     Pool.query(
       `SELECT * FROM "Matches" WHERE tournament_id = $1 ORDER BY round, position`,
       [tournamentId]
+    ),
+    Pool.query(
+      `SELECT s.* FROM "Sets" s
+       JOIN "Matches" m ON m.match_id = s.match_id
+       WHERE m.tournament_id = $1 AND s.voided = false
+       ORDER BY s.match_id, s.set_number`,
+      [tournamentId]
     )
   ])
-  return { teams: teams.rows, groups: groups.rows, matches: matches.rows }
+  return { teams: teams.rows, groups: groups.rows, matches: matches.rows, sets: sets.rows }
 }

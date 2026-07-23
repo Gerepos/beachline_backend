@@ -22,3 +22,22 @@ export function courtLabel(courtsField: string, courtNumber: number): string {
     .filter(Boolean)
   return labels[courtNumber - 1] ?? String(courtNumber)
 }
+
+// Standard bracket naming: a round's match count alone determines the name
+// (1 match = Finale, 2 = Halbfinale, ...), regardless of the round number.
+export function roundLabel(matchesInRound: number, roundNumber: number): string {
+  switch (matchesInRound) {
+    case 1:
+      return 'Finale'
+    case 2:
+      return 'Halbfinale'
+    case 4:
+      return 'Viertelfinale'
+    case 8:
+      return 'Achtelfinale'
+    case 16:
+      return 'Sechzehntelfinale'
+    default:
+      return `Runde ${roundNumber}`
+  }
+}

@@ -47,11 +47,21 @@ export interface Match {
   loser_next_slot: number | null
 }
 
+export interface SetResult {
+  set_id: number
+  match_id: number
+  set_number: number
+  points_team1: number
+  points_team2: number
+  voided: boolean
+}
+
 export interface Bracket {
   tournament: Tournament
   teams: Team[]
   groups: Group[]
   matches: Match[]
+  sets: SetResult[]
 }
 
 export interface CreateTeamInput {
