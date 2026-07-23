@@ -7,10 +7,14 @@ import MatchCard from './MatchCard'
 import ResultPanel from './ResultPanel'
 import GroupsPanel from './GroupsPanel'
 import StandingsExport from './StandingsExport'
+import ThemeToggle from './ThemeToggle'
+import type { Theme } from '../theme'
 
 interface Props {
   code: string
   onBack: () => void
+  theme: Theme
+  onToggleTheme: () => void
 }
 
 function groupByRound(matches: Match[]) {
@@ -22,7 +26,7 @@ function groupByRound(matches: Match[]) {
   return [...rounds.entries()].sort(([a], [b]) => a - b)
 }
 
-export default function BracketView({ code, onBack }: Props) {
+export default function BracketView({ code, onBack, theme, onToggleTheme }: Props) {
   const [bracket, setBracket] = useState<Bracket | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null)
@@ -67,15 +71,18 @@ export default function BracketView({ code, onBack }: Props) {
         <button className="back-btn" onClick={onBack}>
           ← Zurück
         </button>
-        <div>
+        <div className="bracket-header-title">
           <div className="kicker">Beachline Turnierbaum</div>
           <h2>
             {bracket.tournament.courts} · {formatLabel(bracket.tournament.format)}
           </h2>
         </div>
-        <button className="back-btn standings-btn" onClick={() => setShowStandings(true)}>
-          🏆 Endstand
-        </button>
+        <div className="bracket-header-actions">
+          <button className="back-btn standings-btn" onClick={() => setShowStandings(true)}>
+            🏆 Endstand
+          </button>
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </div>
       </div>
 
       <div className="bracket-layout">

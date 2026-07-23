@@ -1,39 +1,51 @@
 :root {
-  /* Athletic Editorial — warm terracotta/sand palette (design-demos/C-athletic-editorial.html) */
-  --ink: #241c15;
-  --paper: #fbf6ee;
-  --sand: #f2e9dc;
-  --line: #ddd0bc;
-  --text: #6e6250;
-  --text-h: #241c15;
-  --bg: var(--sand);
-  --surface: var(--paper);
-  --border: var(--line);
-  --terracotta: #c4551f;
-  --terracotta-deep: #8f3a12;
-  --accent: var(--terracotta);
-  --accent-bg: rgba(196, 85, 31, 0.1);
-  --accent-border: rgba(196, 85, 31, 0.5);
-  --shadow:
-    rgba(36, 28, 21, 0.12) 0 10px 15px -3px, rgba(36, 28, 21, 0.06) 0 4px 6px -2px;
+  /* Broadcast Dark — see design-demos/R1-broadcast-dark.html / direction-approved-v2.md.
+     Dark is the default; [data-theme="light"] on <html> overrides. */
+  --bg: #0c0e12;
+  --surface: #14171e;
+  --surface-2: #1b1f28;
+  --line: #262b36;
+  --text: #a9b2c0;
+  --text-h: #f4f7fb;
+  --muted: #667085;
+  --accent: #ff5a1f;
+  --accent-ink: #1a0800; /* text on accent */
+  --accent-2: #16e0a3; /* live/score green */
+  --danger: #ff6b57;
+  --input-bg: #0c0e12;
+  --shadow: rgba(0, 0, 0, 0.5) 0 24px 60px;
 
-  --sans: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: 'Fraunces', Georgia, serif;
+  --sans: 'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: 'Inter', -apple-system, system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
 
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  font: 16px/145% var(--sans);
-  letter-spacing: 0.1px;
-  /* Fixed light editorial palette by design (see design-demos/C-athletic-editorial.html) —
-     the hero panel is intentionally dark on purpose, not via prefers-color-scheme. */
-  color-scheme: light;
+  font: 16px/1.5 var(--sans);
+  color-scheme: dark;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-theme='light'] {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --line: #e0e3e9;
+  --text: #566072;
+  --text-h: #14171e;
+  --muted: #8a93a3;
+  --accent: #ff5a1f;
+  --accent-ink: #ffffff;
+  --accent-2: #059669;
+  --danger: #d64528;
+  --input-bg: #f4f5f7;
+  --shadow: rgba(20, 23, 30, 0.12) 0 24px 60px;
+  color-scheme: light;
 }
 
 #root {
@@ -53,9 +65,10 @@ h2,
 h3,
 h4 {
   font-family: var(--heading);
-  font-weight: 600;
+  font-weight: 800;
   color: var(--text-h);
   margin: 0;
+  letter-spacing: -0.02em;
 }
 
 p {
@@ -68,7 +81,6 @@ code {
   border-radius: 4px;
   color: var(--text-h);
   font-size: 14px;
-  line-height: 135%;
   padding: 4px 8px;
-  background: var(--accent-bg);
+  background: var(--surface-2);
 }

@@ -121,16 +121,18 @@ export default function CreateTournamentForm({ onCreated }: Props) {
             onChange={(e) => updateTeam(i, 'player2_name', e.target.value)}
           />
           <input
-            placeholder="Punkte (optional)"
+            placeholder="Punkte"
             type="number"
             onChange={(e) => updateTeam(i, 'seed_points', e.target.value)}
           />
           <button
             type="button"
+            title="Team entfernen"
+            aria-label="Team entfernen"
             onClick={() => setTeams((prev) => prev.filter((_, idx) => idx !== i))}
             disabled={teams.length <= 8}
           >
-            entfernen
+            ✕
           </button>
         </div>
       ))}
