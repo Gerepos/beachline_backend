@@ -22,6 +22,8 @@
     "./migrations",
     "./setup",
     "./.github",
-    "./pm2"
+    "./pm2",
+    "./frontend",
+    "./public"
   ]
 }

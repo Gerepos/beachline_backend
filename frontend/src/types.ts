@@ -1,0 +1,71 @@
+export type TournamentFormat = 'single_elim' | 'double_elim' | 'groups_ko'
+
+export interface Tournament {
+  tournament_id: number
+  start: string
+  courts: string
+  password: string
+  format: TournamentFormat
+  court_count: number
+}
+
+export interface Team {
+  team_id: number
+  tournament_id: number
+  group_id: number
+  player1_name: string
+  player2_name: string
+  seed_points: number | null
+  seed_position: number | null
+}
+
+export interface Group {
+  group_id: number
+  tournament_id: number
+  name: string
+}
+
+export type MatchBracket = 'winner' | 'loser' | 'group' | 'grand_final'
+export type MatchStatus = 'pending' | 'live' | 'done' | 'bye'
+
+export interface Match {
+  match_id: number
+  tournament_id: number
+  bracket: MatchBracket
+  round: number
+  position: number
+  group_id: number | null
+  court_number: number | null
+  court_order: number | null
+  team1_id: number | null
+  team2_id: number | null
+  winner_id: number | null
+  status: MatchStatus
+  next_match_id: number | null
+  next_slot: number | null
+  loser_next_match_id: number | null
+  loser_next_slot: number | null
+}
+
+export interface Bracket {
+  tournament: Tournament
+  teams: Team[]
+  groups: Group[]
+  matches: Match[]
+}
+
+export interface CreateTeamInput {
+  player1_name: string
+  player2_name: string
+  seed_points?: number
+}
+
+export interface CreateTournamentInput {
+  start: string
+  courts: string
+  password: string
+  format: TournamentFormat
+  court_count: number
+  groupCount?: number
+  teams: CreateTeamInput[]
+}

@@ -1,0 +1,155 @@
+import { useEffect, useState } from 'react'
+import { getTournament } from '../api'
+import type { Bracket, Match } from '../types'
+import { useRealtime } from '../hooks/useRealtime'
+import MatchCard from './MatchCard'
+import ResultPanel from './ResultPanel'
+import GroupsPanel from './GroupsPanel'
+
+interface Props {
+  code: string
+  onBack: () => void
+}
+
+function groupByRound(matches: Match[]) {
+  const rounds = new Map<number, Match[]>()
+  for (const m of matches) {
+    if (!rounds.has(m.round)) rounds.set(m.round, [])
+    rounds.get(m.round)?.push(m)
+  }
+  return [...rounds.entries()].sort(([a], [b]) => a - b)
+}
+
+export default function BracketView({ code, onBack }: Props) {
+  const [bracket, setBracket] = useState<Bracket | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [selectedMatch, setSelectedMatch] = useState<Match | null>(null)
+
+  useEffect(() => {
+    getTournament(code)
+      .then(setBracket)
+      .catch((err) => setError(err.message))
+  }, [code])
+
+  useRealtime(bracket?.tournament.tournament_id, (updatedMatch) => {
+    setBracket((prev) => {
+      if (!prev) return prev
+      return {
+        ...prev,
+        matches: prev.matches.map((m) => (m.match_id === updatedMatch.match_id ? updatedMatch : m))
+      }
+    })
+    setSelectedMatch((prev) => (prev && prev.match_id === updatedMatch.match_id ? updatedMatch : prev))
+  })
+
+  if (error) {
+    return (
+      <div className="card">
+        <p className="error">{error}</p>
+        <button onClick={onBack}>Zurück</button>
+      </div>
+    )
+  }
+
+  if (!bracket) return <p>Lade Turnier ...</p>
+
+  const knockoutMatches = bracket.matches.filter((m) => m.bracket !== 'group')
+  const winnerRounds = groupByRound(knockoutMatches.filter((m) => m.bracket === 'winner'))
+  const loserRounds = groupByRound(knockoutMatches.filter((m) => m.bracket === 'loser'))
+  const grandFinal = knockoutMatches.filter((m) => m.bracket === 'grand_final')
+
+  return (
+    <div className="bracket-view">
+      <div className="bracket-header">
+        <button onClick={onBack}>← Zurück</button>
+        <h2>
+          {bracket.tournament.courts} · {bracket.tournament.format}
+        </h2>
+      </div>
+
+      <div className="bracket-layout">
+        <GroupsPanel
+          groups={bracket.groups}
+          teams={bracket.teams}
+          matches={bracket.matches.filter((m) => m.bracket === 'group')}
+        />
+
+        <div className="knockout">
+          {winnerRounds.length > 0 && (
+            <>
+              <h3>Gewinner-Baum</h3>
+              <div className="rounds">
+                {winnerRounds.map(([round, matches]) => (
+                  <div className="round-column" key={`w-${round}`}>
+                    <h4>Runde {round}</h4>
+                    {matches.map((m) => (
+                      <MatchCard
+                        key={m.match_id}
+                        match={m}
+                        teams={bracket.teams}
+                        onClick={() => setSelectedMatch(m)}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {loserRounds.length > 0 && (
+            <>
+              <h3>Verlierer-Baum</h3>
+              <div className="rounds">
+                {loserRounds.map(([round, matches]) => (
+                  <div className="round-column" key={`l-${round}`}>
+                    <h4>Runde {round}</h4>
+                    {matches.map((m) => (
+                      <MatchCard
+                        key={m.match_id}
+                        match={m}
+                        teams={bracket.teams}
+                        onClick={() => setSelectedMatch(m)}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {grandFinal.length > 0 && (
+            <>
+              <h3>Grand Final</h3>
+              <div className="round-column">
+                {grandFinal.map((m) => (
+                  <MatchCard
+                    key={m.match_id}
+                    match={m}
+                    teams={bracket.teams}
+                    onClick={() => setSelectedMatch(m)}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {selectedMatch && (
+        <ResultPanel
+          match={selectedMatch}
+          teams={bracket.teams}
+          onClose={() => setSelectedMatch(null)}
+          onUpdated={(m) => {
+            setBracket((prev) =>
+              prev
+                ? { ...prev, matches: prev.matches.map((x) => (x.match_id === m.match_id ? m : x)) }
+                : prev
+            )
+            setSelectedMatch(m)
+          }}
+        />
+      )}
+    </div>
+  )
+}

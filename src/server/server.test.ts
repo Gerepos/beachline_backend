@@ -10,10 +10,10 @@ beforeAll(() => {
   })
 })
 
-describe('GET /', () => {
+describe('GET /api', () => {
   it('should return 200 & hello world', (done) => {
     request(server)
-      .get(`/`)
+      .get(`/api`)
       .expect('Content-Type', /json/)
       .expect(200)
       .end(function (err, res) {
