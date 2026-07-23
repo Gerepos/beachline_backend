@@ -1,0 +1,44 @@
+import { Router } from 'express'
+import { addSetResult, undoLastSet } from '../../db/matchQueries'
+
+const router = Router()
+
+router.post('/:id/result', async (req, res) => {
+  const matchId = Number(req.params.id)
+  const { points_team1, points_team2 } = req.body ?? {}
+
+  if (
+    !Number.isInteger(matchId) ||
+    typeof points_team1 !== 'number' ||
+    typeof points_team2 !== 'number'
+  ) {
+    res
+      .status(400)
+      .json({ error: 'points_team1 und points_team2 sind erforderlich' })
+    return
+  }
+
+  try {
+    const match = await addSetResult(matchId, points_team1, points_team2)
+    res.status(200).json(match)
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message })
+  }
+})
+
+router.post('/:id/undo', async (req, res) => {
+  const matchId = Number(req.params.id)
+  if (!Number.isInteger(matchId)) {
+    res.status(400).json({ error: 'ungültige match id' })
+    return
+  }
+
+  try {
+    const match = await undoLastSet(matchId)
+    res.status(200).json(match)
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message })
+  }
+})
+
+export default router

@@ -1,0 +1,185 @@
+import { PoolClient } from 'pg'
+import Pool from './pool'
+import { matchWinner, SetScore } from '../tournament'
+
+async function getMatchRow(client: PoolClient, matchId: number) {
+  const res = await client.query(
+    `SELECT * FROM "Matches" WHERE match_id = $1 FOR UPDATE`,
+    [matchId]
+  )
+  return res.rows[0] ?? null
+}
+
+async function getActiveSets(
+  client: PoolClient,
+  matchId: number
+): Promise<SetScore[]> {
+  const res = await client.query(
+    `SELECT set_number, points_team1, points_team2 FROM "Sets"
+     WHERE match_id = $1 AND voided = false ORDER BY set_number ASC`,
+    [matchId]
+  )
+  return res.rows
+}
+
+async function applyResult(
+  client: PoolClient,
+  match: MatchRow,
+  sets: SetScore[]
+) {
+  const winnerSlot = matchWinner(sets)
+  const winnerId =
+    winnerSlot === 1 ? match.team1_id : winnerSlot === 2 ? match.team2_id : null
+  const loserId =
+    winnerSlot === 1 ? match.team2_id : winnerSlot === 2 ? match.team1_id : null
+  const status = winnerSlot ? 'done' : sets.length > 0 ? 'live' : 'pending'
+
+  await client.query(
+    `UPDATE "Matches" SET winner_id = $1, status = $2 WHERE match_id = $3`,
+    [winnerId, status, match.match_id]
+  )
+
+  if (winnerSlot && match.next_match_id) {
+    const column = match.next_slot === 1 ? 'team1_id' : 'team2_id'
+    await client.query(
+      `UPDATE "Matches" SET ${column} = $1 WHERE match_id = $2`,
+      [winnerId, match.next_match_id]
+    )
+  }
+  if (winnerSlot && match.loser_next_match_id) {
+    const column = match.loser_next_slot === 1 ? 'team1_id' : 'team2_id'
+    await client.query(
+      `UPDATE "Matches" SET ${column} = $1 WHERE match_id = $2`,
+      [loserId, match.loser_next_match_id]
+    )
+  }
+}
+
+async function clearPropagation(client: PoolClient, match: MatchRow) {
+  if (match.next_match_id) {
+    const column = match.next_slot === 1 ? 'team1_id' : 'team2_id'
+    await client.query(
+      `UPDATE "Matches" SET ${column} = NULL WHERE match_id = $1`,
+      [match.next_match_id]
+    )
+  }
+  if (match.loser_next_match_id) {
+    const column = match.loser_next_slot === 1 ? 'team1_id' : 'team2_id'
+    await client.query(
+      `UPDATE "Matches" SET ${column} = NULL WHERE match_id = $1`,
+      [match.loser_next_match_id]
+    )
+  }
+}
+
+async function hasAnySets(
+  client: PoolClient,
+  matchId: number | null
+): Promise<boolean> {
+  if (!matchId) return false
+  const res = await client.query(
+    `SELECT 1 FROM "Sets" WHERE match_id = $1 AND voided = false LIMIT 1`,
+    [matchId]
+  )
+  return (res.rowCount ?? 0) > 0
+}
+
+interface MatchRow {
+  match_id: number
+  team1_id: number | null
+  team2_id: number | null
+  winner_id: number | null
+  status: string
+  next_match_id: number | null
+  next_slot: number | null
+  loser_next_match_id: number | null
+  loser_next_slot: number | null
+}
+
+export async function addSetResult(
+  matchId: number,
+  points_team1: number,
+  points_team2: number
+) {
+  const client = await Pool.connect()
+  try {
+    await client.query('BEGIN')
+
+    const match: MatchRow | null = await getMatchRow(client, matchId)
+    if (!match) throw new Error('Match nicht gefunden')
+    if (!match.team1_id || !match.team2_id) {
+      throw new Error(
+        'Beide Teams müssen feststehen, bevor ein Ergebnis eingetragen werden kann'
+      )
+    }
+    if (match.status === 'done') {
+      throw new Error('Match ist bereits abgeschlossen, erst rückgängig machen')
+    }
+
+    const activeSets = await getActiveSets(client, matchId)
+    const nextSetNumber = activeSets.length + 1
+    await client.query(
+      `INSERT INTO "Sets" (match_id, set_number, points_team1, points_team2)
+       VALUES ($1, $2, $3, $4)`,
+      [matchId, nextSetNumber, points_team1, points_team2]
+    )
+
+    const updatedSets = [
+      ...activeSets,
+      { set_number: nextSetNumber, points_team1, points_team2 }
+    ]
+    await applyResult(client, match, updatedSets)
+
+    await client.query('COMMIT')
+    return getMatchRow(client, matchId)
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
+}
+
+export async function undoLastSet(matchId: number) {
+  const client = await Pool.connect()
+  try {
+    await client.query('BEGIN')
+
+    const match: MatchRow | null = await getMatchRow(client, matchId)
+    if (!match) throw new Error('Match nicht gefunden')
+
+    if (
+      (await hasAnySets(client, match.next_match_id)) ||
+      (await hasAnySets(client, match.loser_next_match_id))
+    ) {
+      throw new Error(
+        'Kann nicht rückgängig gemacht werden: die nächste Runde hat bereits ein Ergebnis'
+      )
+    }
+
+    const activeSets = await getActiveSets(client, matchId)
+    const lastSet = activeSets[activeSets.length - 1]
+    if (!lastSet)
+      throw new Error('Es gibt nichts, das rückgängig gemacht werden könnte')
+
+    await client.query(
+      `UPDATE "Sets" SET voided = true
+       WHERE match_id = $1 AND set_number = $2 AND voided = false`,
+      [matchId, lastSet.set_number]
+    )
+
+    if (match.winner_id) {
+      await clearPropagation(client, match)
+    }
+    const remainingSets = activeSets.slice(0, -1)
+    await applyResult(client, match, remainingSets)
+
+    await client.query('COMMIT')
+    return getMatchRow(client, matchId)
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
+}

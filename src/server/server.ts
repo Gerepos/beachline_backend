@@ -1,5 +1,6 @@
 import express from 'express'
 import tournamentsRouter from './routes/tournaments'
+import matchesRouter from './routes/matches'
 
 export const setupExpressServer = () => {
   return new Promise<express.Express>((resolve) => {
@@ -11,6 +12,7 @@ export const setupExpressServer = () => {
     })
 
     app.use('/tournaments', tournamentsRouter)
+    app.use('/matches', matchesRouter)
 
     resolve(app)
   })
