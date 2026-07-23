@@ -1,7 +1,7 @@
 /* eslint-disable no-constant-condition */
 import express from 'express'
-import { insertTournament, insertTeam } from '../db/queries'
-import { Tournament, Team } from 'shared'
+import { insertTournament, insertGroup, insertTeam } from '../db/queries'
+import { Tournament, Group, Team } from 'shared'
 
 export const setupExpressServer = () => {
   return new Promise<express.Express>((resolve) => {
@@ -17,13 +17,17 @@ export const setupExpressServer = () => {
         password: '123456'
       }
       insertTournament(tournament).then((res) => {
-        const team: Team = {
-          tournament_id: res?.rows[0].tournament_id,
-          group_id: 1,
-          player1_name: 'Hans',
-          player2_name: 'Dampf'
-        }
-        insertTeam(team)
+        const tournament_id = res?.rows[0].tournament_id
+        const group: Group = { tournament_id, name: 'Gruppe A' }
+        insertGroup(group).then((groupRes) => {
+          const team: Team = {
+            tournament_id,
+            group_id: groupRes?.rows[0].group_id,
+            player1_name: 'Hans',
+            player2_name: 'Dampf'
+          }
+          insertTeam(team)
+        })
       })
     }
 

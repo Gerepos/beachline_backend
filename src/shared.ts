@@ -9,6 +9,12 @@ export interface Tournament {
   court_count?: number
 }
 
+export interface Group {
+  group_id?: number
+  tournament_id: number
+  name: string
+}
+
 export interface Team {
   team_id?: number
   tournament_id: number

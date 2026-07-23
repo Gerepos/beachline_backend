@@ -1,4 +1,4 @@
-import { Tournament, Team } from 'shared'
+import { Tournament, Team, Group } from 'shared'
 import Pool from './pool'
 
 async function executeInsert(query: string, values: (string | number)[]) {
@@ -25,6 +25,16 @@ export function insertTournament(tournament: Tournament) {
       tournament.courts,
       tournament.password
     ]
+  )
+}
+
+export function insertGroup(group: Group) {
+  return executeInsert(
+    `INSERT INTO "Groups" (tournament_id, name)
+        VALUES (
+          $1,
+          $2) RETURNING *;`,
+    [group.tournament_id, group.name]
   )
 }
 
