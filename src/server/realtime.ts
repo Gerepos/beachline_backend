@@ -45,11 +45,15 @@ export function attachRealtime(server: HttpServer): WebSocketServer {
 
 export function broadcastMatchUpdate(
   tournamentId: number,
-  match: unknown
+  match: unknown,
+  sets?: unknown
 ): void {
   const clients = clientsByTournament.get(tournamentId)
   if (!clients) return
-  const payload = JSON.stringify({ type: 'match_update', match })
+  // `sets` is omitted from the payload when undefined (JSON.stringify drops
+  // undefined keys), so callers that only have a match still send a valid
+  // { type, match } message.
+  const payload = JSON.stringify({ type: 'match_update', match, sets })
   for (const client of clients) {
     if (client.readyState === WebSocket.OPEN) {
       client.send(payload)

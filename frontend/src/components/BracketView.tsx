@@ -38,12 +38,16 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
       .catch((err) => setError(err.message))
   }, [code])
 
-  useRealtime(bracket?.tournament.tournament_id, (updatedMatch) => {
+  useRealtime(bracket?.tournament.tournament_id, (updatedMatch, updatedSets) => {
     setBracket((prev) => {
       if (!prev) return prev
+      // Replace this match's sets with the freshly broadcast ones so every
+      // viewer sees live per-set scores, not just the match status.
+      const otherSets = prev.sets.filter((s) => s.match_id !== updatedMatch.match_id)
       return {
         ...prev,
-        matches: prev.matches.map((m) => (m.match_id === updatedMatch.match_id ? updatedMatch : m))
+        matches: prev.matches.map((m) => (m.match_id === updatedMatch.match_id ? updatedMatch : m)),
+        sets: [...otherSets, ...updatedSets]
       }
     })
     setSelectedMatch((prev) => (prev && prev.match_id === updatedMatch.match_id ? updatedMatch : prev))
@@ -169,10 +173,9 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
           code={code}
           onClose={() => setSelectedMatch(null)}
           onUpdated={(m) => {
+            // The WS broadcast (which the submitter also receives) now carries
+            // the updated match AND its sets, so no full re-fetch is needed.
             setSelectedMatch(m)
-            // re-fetch: a result/undo also changes Sets, which the WS
-            // broadcast doesn't carry - only a full reload picks those up.
-            getTournament(code).then(setBracket)
           }}
         />
       )}

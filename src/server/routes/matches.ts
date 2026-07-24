@@ -30,14 +30,15 @@ router.post('/:id/result', async (req, res) => {
   }
 
   try {
-    const { match, affected } = await addSetResult(
+    const { match, updates } = await addSetResult(
       matchId,
       points_team1,
       points_team2,
       code
     )
-    broadcastMatchUpdate(match.tournament_id, match)
-    affected.forEach((m) => broadcastMatchUpdate(m.tournament_id, m))
+    updates.forEach((u) =>
+      broadcastMatchUpdate(u.match.tournament_id, u.match, u.sets)
+    )
     res.status(200).json(match)
   } catch (err) {
     sendWriteError(res, err)
@@ -57,9 +58,10 @@ router.post('/:id/undo', async (req, res) => {
   }
 
   try {
-    const { match, affected } = await undoLastSet(matchId, code)
-    broadcastMatchUpdate(match.tournament_id, match)
-    affected.forEach((m) => broadcastMatchUpdate(m.tournament_id, m))
+    const { match, updates } = await undoLastSet(matchId, code)
+    updates.forEach((u) =>
+      broadcastMatchUpdate(u.match.tournament_id, u.match, u.sets)
+    )
     res.status(200).json(match)
   } catch (err) {
     sendWriteError(res, err)

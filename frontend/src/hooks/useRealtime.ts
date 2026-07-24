@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { WS_BASE } from '../api'
-import type { Match } from '../types'
+import type { Match, SetResult } from '../types'
 
-export function useRealtime(tournamentId: number | undefined, onMatchUpdate: (match: Match) => void) {
+export function useRealtime(
+  tournamentId: number | undefined,
+  onMatchUpdate: (match: Match, sets: SetResult[]) => void
+) {
   const handlerRef = useRef(onMatchUpdate)
   handlerRef.current = onMatchUpdate
 
@@ -16,7 +19,7 @@ export function useRealtime(tournamentId: number | undefined, onMatchUpdate: (ma
     socket.onmessage = (event) => {
       const data = JSON.parse(event.data)
       if (data.type === 'match_update') {
-        handlerRef.current(data.match as Match)
+        handlerRef.current(data.match as Match, (data.sets ?? []) as SetResult[])
       }
     }
 

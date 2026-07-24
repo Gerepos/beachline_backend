@@ -44,6 +44,27 @@ async function getActiveSets(
   return res.rows
 }
 
+// Full Set rows for the live broadcast, so subscribers can update the shown
+// per-set scores - not just the match status - without a full re-fetch.
+async function getActiveSetRows(client: PoolClient, matchId: number) {
+  const res = await client.query(
+    `SELECT set_id, match_id, set_number, points_team1, points_team2, voided
+     FROM "Sets" WHERE match_id = $1 AND voided = false ORDER BY set_number ASC`,
+    [matchId]
+  )
+  return res.rows
+}
+
+// Bundles each changed match with its current sets for broadcasting.
+async function buildUpdates(client: PoolClient, matches: (MatchRow | null)[]) {
+  const updates: { match: MatchRow; sets: unknown[] }[] = []
+  for (const m of matches) {
+    if (!m) continue
+    updates.push({ match: m, sets: await getActiveSetRows(client, m.match_id) })
+  }
+  return updates
+}
+
 async function applyResult(
   client: PoolClient,
   match: MatchRow,
@@ -171,7 +192,9 @@ export async function addSetResult(
     const affected = await getAffectedMatches(client, match)
 
     await client.query('COMMIT')
-    return { match: await getMatchRow(client, matchId), affected }
+    const mainMatch = await getMatchRow(client, matchId)
+    const updates = await buildUpdates(client, [mainMatch, ...affected])
+    return { match: mainMatch, updates }
   } catch (err) {
     await client.query('ROLLBACK')
     throw err
@@ -217,7 +240,9 @@ export async function undoLastSet(matchId: number, code: string) {
     const affected = await getAffectedMatches(client, match)
 
     await client.query('COMMIT')
-    return { match: await getMatchRow(client, matchId), affected }
+    const mainMatch = await getMatchRow(client, matchId)
+    const updates = await buildUpdates(client, [mainMatch, ...affected])
+    return { match: mainMatch, updates }
   } catch (err) {
     await client.query('ROLLBACK')
     throw err
