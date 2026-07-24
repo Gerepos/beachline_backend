@@ -14,6 +14,7 @@ router.post('/', async (req, res) => {
     start,
     courts,
     password,
+    adminCode,
     format,
     court_count,
     groupCount,
@@ -25,13 +26,14 @@ router.post('/', async (req, res) => {
     !start ||
     !courts ||
     !password ||
+    !adminCode ||
     !format ||
     !court_count ||
     !Array.isArray(teams)
   ) {
     res.status(400).json({
       error:
-        'start, courts, password, format, court_count und teams sind erforderlich'
+        'start, courts, password, adminCode, format, court_count und teams sind erforderlich'
     })
     return
   }
@@ -40,6 +42,7 @@ router.post('/', async (req, res) => {
     start: new Date(start),
     courts,
     password,
+    adminCode,
     format,
     court_count,
     groupCount,
@@ -62,9 +65,10 @@ router.get('/:code', async (req, res) => {
     return
   }
   const bracket = await getBracket(tournament.tournament_id)
-  // The caller already holds the code (they used it to fetch), so echoing it
-  // back adds no value and needlessly ships the secret in every response.
+  // Never ship the codes in the response: the caller already holds the view
+  // code, and the admin code must not leak to read-only viewers.
   delete tournament.password
+  delete tournament.admin_code
   res.json({ tournament, ...bracket })
 })
 

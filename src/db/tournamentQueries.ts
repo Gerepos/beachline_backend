@@ -28,6 +28,7 @@ export interface CreateTournamentInput {
   start: Date
   courts: string
   password: string
+  adminCode: string
   format: TournamentFormat
   court_count: number
   groupCount?: number
@@ -53,12 +54,13 @@ async function insertTournamentRow(
     input.format === 'groups_ko' ? input.qualifiersPerGroup ?? null : null
   const res = await client.query(
     `INSERT INTO "Tournaments"
-       (start, courts, password, format, court_count, qualifiers_per_group)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;`,
+       (start, courts, password, admin_code, format, court_count, qualifiers_per_group)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;`,
     [
       formatToTimestamp(input.start),
       input.courts,
       input.password,
+      input.adminCode,
       input.format,
       input.court_count,
       qualifiersPerGroup
@@ -164,6 +166,9 @@ export async function createTournamentWithBracket(
 ) {
   if (input.teams.length < MIN_TEAMS) {
     throw new Error(`Turnier braucht mindestens ${MIN_TEAMS} Teams`)
+  }
+  if (!input.adminCode || input.adminCode.trim() === '') {
+    throw new Error('adminCode ist erforderlich')
   }
   if (
     input.format === 'groups_ko' &&

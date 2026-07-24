@@ -31,6 +31,9 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
   const [error, setError] = useState<string | null>(null)
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null)
   const [showStandings, setShowStandings] = useState(false)
+  // Admin code for writing results; the view code (`code` prop) only grants read
+  // access. Kept here so it persists across matches within the session.
+  const [adminCode, setAdminCode] = useState('')
 
   useEffect(() => {
     getTournament(code)
@@ -173,7 +176,8 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
         <ResultPanel
           match={selectedMatch}
           teams={bracket.teams}
-          code={code}
+          adminCode={adminCode}
+          onAdminCodeChange={setAdminCode}
           onClose={() => setSelectedMatch(null)}
           onUpdated={(m) => {
             // The WS broadcast (which the submitter also receives) now carries

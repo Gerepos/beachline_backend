@@ -76,6 +76,7 @@ export interface CreateTournamentInput {
   start: string
   courts: string
   password: string
+  adminCode: string
   format: TournamentFormat
   court_count: number
   groupCount?: number

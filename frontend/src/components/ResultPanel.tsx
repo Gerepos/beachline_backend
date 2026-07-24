@@ -6,12 +6,20 @@ import { teamName } from '../teamName'
 interface Props {
   match: Match
   teams: Team[]
-  code: string
+  adminCode: string
+  onAdminCodeChange: (code: string) => void
   onClose: () => void
   onUpdated: (match: Match) => void
 }
 
-export default function ResultPanel({ match, teams, code, onClose, onUpdated }: Props) {
+export default function ResultPanel({
+  match,
+  teams,
+  adminCode,
+  onAdminCodeChange,
+  onClose,
+  onUpdated
+}: Props) {
   const [points1, setPoints1] = useState('')
   const [points2, setPoints2] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -25,7 +33,7 @@ export default function ResultPanel({ match, teams, code, onClose, onUpdated }: 
     setError(null)
     setBusy(true)
     try {
-      const updated = await addResult(match.match_id, Number(points1), Number(points2), code)
+      const updated = await addResult(match.match_id, Number(points1), Number(points2), adminCode)
       onUpdated(updated)
       setPoints1('')
       setPoints2('')
@@ -40,7 +48,7 @@ export default function ResultPanel({ match, teams, code, onClose, onUpdated }: 
     setError(null)
     setBusy(true)
     try {
-      const updated = await undoResult(match.match_id, code)
+      const updated = await undoResult(match.match_id, adminCode)
       onUpdated(updated)
     } catch (err) {
       setError((err as Error).message)
@@ -61,6 +69,18 @@ export default function ResultPanel({ match, teams, code, onClose, onUpdated }: 
         <p>Status: {match.status}</p>
 
         {match.status === 'bye' && <p>Freilos, kein Spiel nötig.</p>}
+
+        {match.status !== 'bye' && (
+          <label className="admin-code-field">
+            Admin-Code
+            <input
+              type="password"
+              placeholder="Admin-Code für Ergebnis-Eingabe"
+              value={adminCode}
+              onChange={(e) => onAdminCodeChange(e.target.value)}
+            />
+          </label>
+        )}
 
         {canEnterResult && (
           <form onSubmit={submitResult} className="result-form">

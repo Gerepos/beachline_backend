@@ -27,6 +27,7 @@ describe('POST /tournaments', () => {
         start: new Date().toISOString(),
         courts: '1-2',
         password: 'short-code',
+        adminCode: 'admin-short-code',
         format: 'single_elim',
         court_count: 2,
         teams: eightTeams('x').slice(0, 3)
@@ -42,6 +43,7 @@ describe('POST /tournaments', () => {
         start: new Date().toISOString(),
         courts: '1-2',
         password: code,
+        adminCode: `admin-${code}`,
         format: 'single_elim',
         court_count: 2,
         teams: eightTeams('single')
@@ -70,6 +72,7 @@ describe('POST /tournaments', () => {
         start: new Date().toISOString(),
         courts: '1-2',
         password: code,
+        adminCode: `admin-${code}`,
         format: 'double_elim',
         court_count: 3,
         teams: eightTeams('double')
@@ -91,6 +94,7 @@ describe('POST /tournaments', () => {
         start: new Date().toISOString(),
         courts: '1-4',
         password: code,
+        adminCode: `admin-${code}`,
         format: 'groups_ko',
         court_count: 2,
         groupCount: 2,
@@ -117,6 +121,7 @@ describe('POST /tournaments', () => {
         start: new Date().toISOString(),
         courts: '1-4',
         password: `code-groups-noq-${Date.now()}`,
+        adminCode: 'admin-noq',
         format: 'groups_ko',
         court_count: 2,
         groupCount: 2,
@@ -129,12 +134,14 @@ describe('POST /tournaments', () => {
     // 4 groups of 2 with top 1 qualifying: only 4 group matches to play, so the
     // test stays light while still exercising the group -> knockout transition.
     const code = `code-groupsko-full-${Date.now()}`
+    const adminCode = `admin-${code}`
     await request(server)
       .post('/tournaments')
       .send({
         start: new Date().toISOString(),
         courts: '1-4',
         password: code,
+        adminCode,
         format: 'groups_ko',
         court_count: 2,
         groupCount: 4,
@@ -153,10 +160,10 @@ describe('POST /tournaments', () => {
     for (const m of groupMatches) {
       await request(server)
         .post(`/matches/${m.match_id}/result`)
-        .send({ points_team1: 21, points_team2: 10, code })
+        .send({ points_team1: 21, points_team2: 10, code: adminCode })
       await request(server)
         .post(`/matches/${m.match_id}/result`)
-        .send({ points_team1: 21, points_team2: 10, code })
+        .send({ points_team1: 21, points_team2: 10, code: adminCode })
     }
 
     getRes = await request(server).get(`/tournaments/${code}`)

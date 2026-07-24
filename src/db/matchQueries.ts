@@ -7,21 +7,22 @@ import { generateKnockoutStage } from './tournamentQueries'
 // The route maps this to 403 (as opposed to the generic 400 for domain errors).
 export class AccessError extends Error {}
 
-// A match write is only allowed by someone who holds the tournament's access
-// code. Verified inside the same transaction that mutates the match, using the
-// match's own tournament_id - so knowing a bare match id is not enough.
+// A match write is only allowed by someone who holds the tournament's ADMIN
+// code (distinct from the view code used to open/read it). Verified inside the
+// same transaction that mutates the match, using the match's own tournament_id
+// - so knowing a bare match id, or only the view code, is not enough.
 async function assertAccess(
   client: PoolClient,
   tournamentId: number,
   code: string
 ) {
   const res = await client.query(
-    `SELECT password FROM "Tournaments" WHERE tournament_id = $1`,
+    `SELECT admin_code FROM "Tournaments" WHERE tournament_id = $1`,
     [tournamentId]
   )
   const row = res.rows[0]
-  if (!row || typeof code !== 'string' || row.password !== code) {
-    throw new AccessError('Kein Zugriff auf dieses Turnier')
+  if (!row || typeof code !== 'string' || row.admin_code !== code) {
+    throw new AccessError('Kein Schreibzugriff - Admin-Code falsch oder fehlt')
   }
 }
 

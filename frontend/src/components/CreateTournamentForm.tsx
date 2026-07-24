@@ -13,6 +13,7 @@ function emptyTeam(): CreateTeamInput {
 export default function CreateTournamentForm({ onCreated }: Props) {
   const [courts, setCourts] = useState('1-4')
   const [password, setPassword] = useState('')
+  const [adminCode, setAdminCode] = useState('')
   const [format, setFormat] = useState<TournamentFormat>('single_elim')
   const [courtCount, setCourtCount] = useState(2)
   const [groupCount, setGroupCount] = useState(2)
@@ -37,7 +38,11 @@ export default function CreateTournamentForm({ onCreated }: Props) {
     e.preventDefault()
     setError(null)
     if (!password.trim()) {
-      setError('Zugangscode ist erforderlich')
+      setError('Zugangscode (Ansehen) ist erforderlich')
+      return
+    }
+    if (!adminCode.trim()) {
+      setError('Admin-Code (Ergebnis-Eingabe) ist erforderlich')
       return
     }
     setSubmitting(true)
@@ -46,6 +51,7 @@ export default function CreateTournamentForm({ onCreated }: Props) {
         start: new Date().toISOString(),
         courts,
         password,
+        adminCode,
         format,
         court_count: courtCount,
         groupCount: format === 'groups_ko' ? groupCount : undefined,
@@ -68,8 +74,13 @@ export default function CreateTournamentForm({ onCreated }: Props) {
       <h2>Neues Turnier anlegen</h2>
 
       <label>
-        Zugangscode
+        Zugangscode (Ansehen)
         <input value={password} onChange={(e) => setPassword(e.target.value)} required />
+      </label>
+
+      <label>
+        Admin-Code (Ergebnis-Eingabe)
+        <input value={adminCode} onChange={(e) => setAdminCode(e.target.value)} required />
       </label>
 
       <label>
