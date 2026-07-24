@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createTournament } from '../api'
-import type { CreateTeamInput, TournamentFormat } from '../types'
+import type { CreateTeamInput, ParticipantType, TournamentFormat } from '../types'
 
 interface Props {
   onCreated: (code: string) => void
@@ -10,11 +10,43 @@ function emptyTeam(): CreateTeamInput {
   return { player1_name: '', player2_name: '' }
 }
 
+const SAMPLE_PAIRS: [string, string][] = [
+  ['Anna Berg', 'Ben Cole'],
+  ['Clara Dorn', 'David Erle'],
+  ['Eva Fried', 'Finn Gross'],
+  ['Greta Hahn', 'Hugo Iller'],
+  ['Ida Jung', 'Jan Klein'],
+  ['Kim Lang', 'Leo Mann'],
+  ['Mia Nolte', 'Nik Ott'],
+  ['Ole Ruf', 'Pia Stein']
+]
+const SAMPLE_TEAMS = [
+  'Team Alpha',
+  'Team Bravo',
+  'Team Charlie',
+  'Team Delta',
+  'Team Echo',
+  'Team Foxtrot',
+  'Team Golf',
+  'Team Hotel'
+]
+const SAMPLE_POINTS: { dvv_points?: number; wvv_points?: number }[] = [
+  { dvv_points: 2 },
+  { dvv_points: 1 },
+  { wvv_points: 800 },
+  { wvv_points: 650 },
+  { wvv_points: 500 },
+  { wvv_points: 400 },
+  { wvv_points: 300 },
+  { wvv_points: 150 }
+]
+
 export default function CreateTournamentForm({ onCreated }: Props) {
   const [courts, setCourts] = useState('1-4')
   const [password, setPassword] = useState('')
   const [adminCode, setAdminCode] = useState('')
   const [format, setFormat] = useState<TournamentFormat>('single_elim')
+  const [participantType, setParticipantType] = useState<ParticipantType>('players')
   const [courtCount, setCourtCount] = useState(2)
   const [groupCount, setGroupCount] = useState(2)
   const [qualifiersPerGroup, setQualifiersPerGroup] = useState(2)
@@ -24,14 +56,32 @@ export default function CreateTournamentForm({ onCreated }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  function updateTeam(index: number, field: keyof CreateTeamInput, value: string) {
+  const twoPlayers = participantType === 'players'
+
+  function updateName(index: number, field: 'player1_name' | 'player2_name', value: string) {
+    setTeams((prev) => prev.map((t, i) => (i === index ? { ...t, [field]: value } : t)))
+  }
+
+  function updatePoints(index: number, field: 'dvv_points' | 'wvv_points', value: string) {
     setTeams((prev) =>
       prev.map((t, i) =>
-        i === index
-          ? { ...t, [field]: field === 'seed_points' ? Number(value) || undefined : value }
-          : t
+        i === index ? { ...t, [field]: value === '' ? undefined : Number(value) } : t
       )
     )
+  }
+
+  // Fill everything needed to create a tournament in one click, for quick testing.
+  function fillTestData() {
+    setTeams(
+      SAMPLE_POINTS.map((pts, i) => ({
+        player1_name: twoPlayers ? SAMPLE_PAIRS[i][0] : SAMPLE_TEAMS[i],
+        player2_name: twoPlayers ? SAMPLE_PAIRS[i][1] : '',
+        dvv_points: pts.dvv_points,
+        wvv_points: pts.wvv_points
+      }))
+    )
+    if (!password.trim()) setPassword(`test-${Date.now().toString().slice(-5)}`)
+    if (!adminCode.trim()) setAdminCode('admin')
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -54,11 +104,14 @@ export default function CreateTournamentForm({ onCreated }: Props) {
         adminCode,
         format,
         court_count: courtCount,
+        participantType,
         groupCount: format === 'groups_ko' ? groupCount : undefined,
         qualifiersPerGroup: format === 'groups_ko' ? qualifiersPerGroup : undefined,
         teams: teams.map((t) => ({
-          ...t,
-          player2_name: t.player2_name?.trim() || undefined
+          player1_name: t.player1_name,
+          player2_name: twoPlayers ? t.player2_name?.trim() || undefined : undefined,
+          dvv_points: t.dvv_points,
+          wvv_points: t.wvv_points
         }))
       })
       onCreated(password)
@@ -107,6 +160,17 @@ export default function CreateTournamentForm({ onCreated }: Props) {
         </select>
       </label>
 
+      <label>
+        Eingabe pro Team
+        <select
+          value={participantType}
+          onChange={(e) => setParticipantType(e.target.value as ParticipantType)}
+        >
+          <option value="players">2 Spieler</option>
+          <option value="team">Ein Team (Name)</option>
+        </select>
+      </label>
+
       {format === 'groups_ko' && (
         <>
           <label>
@@ -131,23 +195,40 @@ export default function CreateTournamentForm({ onCreated }: Props) {
       )}
 
       <h3>Teams ({teams.length})</h3>
+      <p className="form-hint">Seeding: DVV vor WVV — 1 DVV-Punkt schlägt jede WVV-Zahl.</p>
+      <button type="button" className="test-data-btn" onClick={fillTestData}>
+        ⚡ Testdaten einfügen
+      </button>
+
       {teams.map((team, i) => (
-        <div className="team-row" key={i}>
+        <div className={twoPlayers ? 'team-row' : 'team-row single'} key={i}>
           <input
-            placeholder="Spieler 1"
+            placeholder={twoPlayers ? 'Spieler 1' : 'Teamname'}
             value={team.player1_name}
-            onChange={(e) => updateTeam(i, 'player1_name', e.target.value)}
+            onChange={(e) => updateName(i, 'player1_name', e.target.value)}
             required
           />
+          {twoPlayers && (
+            <input
+              placeholder="Spieler 2"
+              value={team.player2_name ?? ''}
+              onChange={(e) => updateName(i, 'player2_name', e.target.value)}
+              required
+            />
+          )}
           <input
-            placeholder="Spieler 2 (optional)"
-            value={team.player2_name ?? ''}
-            onChange={(e) => updateTeam(i, 'player2_name', e.target.value)}
+            placeholder="DVV"
+            type="number"
+            min={0}
+            value={team.dvv_points ?? ''}
+            onChange={(e) => updatePoints(i, 'dvv_points', e.target.value)}
           />
           <input
-            placeholder="Punkte"
+            placeholder="WVV"
             type="number"
-            onChange={(e) => updateTeam(i, 'seed_points', e.target.value)}
+            min={0}
+            value={team.wvv_points ?? ''}
+            onChange={(e) => updatePoints(i, 'wvv_points', e.target.value)}
           />
           <button
             type="button"

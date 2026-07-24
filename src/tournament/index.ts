@@ -3,7 +3,13 @@ import { buildSingleElimination } from './winnerBracket'
 import { buildDoubleElimination } from './doubleElimination'
 
 export * from './types'
-export { generateSeedOrder, nextPowerOfTwo, sortBySeed } from './seeding'
+export {
+  generateSeedOrder,
+  nextPowerOfTwo,
+  sortBySeed,
+  compareSeedPoints,
+  SeedPoints
+} from './seeding'
 export { buildSingleElimination } from './winnerBracket'
 export { buildDoubleElimination } from './doubleElimination'
 export { buildGroupStage, GroupStage } from './groupStage'

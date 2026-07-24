@@ -14,7 +14,7 @@ export default function Landing({ onOpen, theme, onToggleTheme }: Props) {
       <div className="topbar">
         <div className="brand">
           <span className="brand-dot" />
-          Beachline
+          Beachvolleyball
         </div>
         <div className="topbar-right">
           <span className="live-pill">
@@ -29,13 +29,12 @@ export default function Landing({ onOpen, theme, onToggleTheme }: Props) {
         <div className="hero">
           <div className="kicker">Beach Volleyball · Turnierplanung</div>
           <h1>
-            Beachline
+            Beachvolleyball
             <br />
             <span className="hero-accent">Turnierbaum</span>
           </h1>
           <p>
-            Turnierbaum planen, Teams verwalten, Ergebnisse in Echtzeit verfolgen — für jedes
-            Feld, jede Runde.
+            Volleyballturniere veranstalten leicht gemacht – von Hannes S. und Manuel G.
           </p>
           <div className="scoreboard">
             <div className="score-cell">

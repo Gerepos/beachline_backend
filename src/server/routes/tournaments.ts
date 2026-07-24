@@ -17,6 +17,7 @@ router.post('/', async (req, res) => {
     adminCode,
     format,
     court_count,
+    participantType,
     groupCount,
     qualifiersPerGroup,
     teams
@@ -45,6 +46,7 @@ router.post('/', async (req, res) => {
     adminCode,
     format,
     court_count,
+    participantType,
     groupCount,
     qualifiersPerGroup,
     teams

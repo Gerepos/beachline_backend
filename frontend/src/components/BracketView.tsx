@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { getTournament } from '../api'
 import type { Bracket, Match } from '../types'
 import { useRealtime } from '../hooks/useRealtime'
-import { formatLabel, roundLabel } from '../labels'
+import { formatLabel } from '../labels'
 import MatchCard from './MatchCard'
+import DoubleEliminationBracket from './DoubleEliminationBracket'
+import { computeBracketMeta } from '../bracketMeta'
 import ResultPanel from './ResultPanel'
 import GroupsPanel from './GroupsPanel'
 import StandingsExport from './StandingsExport'
@@ -72,8 +74,8 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
 
   const knockoutMatches = bracket.matches.filter((m) => m.bracket !== 'group')
   const winnerRounds = groupByRound(knockoutMatches.filter((m) => m.bracket === 'winner'))
-  const loserRounds = groupByRound(knockoutMatches.filter((m) => m.bracket === 'loser'))
-  const grandFinal = knockoutMatches.filter((m) => m.bracket === 'grand_final')
+  const isDouble = bracket.tournament.format === 'double_elim'
+  const meta = computeBracketMeta(knockoutMatches, bracket.tournament.format)
 
   return (
     <div className="bracket-view">
@@ -82,7 +84,7 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
           ← Zurück
         </button>
         <div className="bracket-header-title">
-          <div className="kicker">Beachline Turnierbaum</div>
+          <div className="kicker">Beachvolleyball Turnierbaum</div>
           <h2>
             {bracket.tournament.courts} · {formatLabel(bracket.tournament.format)}
           </h2>
@@ -106,13 +108,19 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
         />
 
         <div className="knockout">
-          {winnerRounds.length > 0 && (
-            <>
-              <h3>Gewinner-Baum</h3>
+          {isDouble ? (
+            <DoubleEliminationBracket
+              matches={knockoutMatches}
+              teams={bracket.teams}
+              sets={bracket.sets}
+              onSelectMatch={setSelectedMatch}
+            />
+          ) : (
+            winnerRounds.length > 0 && (
               <div className="rounds">
                 {winnerRounds.map(([round, matches]) => (
                   <div className="round-column" key={`w-${round}`}>
-                    <h4>{roundLabel(matches.length, round)}</h4>
+                    <h4>{meta.roundName.get(matches[0].match_id) ?? ''}</h4>
                     {matches.map((m) => (
                       <MatchCard
                         key={m.match_id}
@@ -120,54 +128,14 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
                         teams={bracket.teams}
                         courts={bracket.tournament.courts}
                         sets={bracket.sets}
+                        meta={meta}
                         onClick={() => setSelectedMatch(m)}
                       />
                     ))}
                   </div>
                 ))}
               </div>
-            </>
-          )}
-
-          {loserRounds.length > 0 && (
-            <>
-              <h3>Verlierer-Baum</h3>
-              <div className="rounds">
-                {loserRounds.map(([round, matches]) => (
-                  <div className="round-column" key={`l-${round}`}>
-                    <h4>Runde {round}</h4>
-                    {matches.map((m) => (
-                      <MatchCard
-                        key={m.match_id}
-                        match={m}
-                        teams={bracket.teams}
-                        courts={bracket.tournament.courts}
-                        sets={bracket.sets}
-                        onClick={() => setSelectedMatch(m)}
-                      />
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {grandFinal.length > 0 && (
-            <>
-              <h3>Grand Final</h3>
-              <div className="round-column">
-                {grandFinal.map((m) => (
-                  <MatchCard
-                    key={m.match_id}
-                    match={m}
-                    teams={bracket.teams}
-                    courts={bracket.tournament.courts}
-                    sets={bracket.sets}
-                    onClick={() => setSelectedMatch(m)}
-                  />
-                ))}
-              </div>
-            </>
+            )
           )}
         </div>
       </div>

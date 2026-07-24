@@ -10,14 +10,20 @@ import {
   assignCourts,
   computeGroupStandings,
   selectSeededQualifiers,
+  compareSeedPoints,
   MIN_TEAMS
 } from '../tournament'
 import { TournamentFormat } from '../shared'
 
+// 'players' = enter two player names per team (both required, doubles).
+// 'team'    = enter a single team name per team.
+export type ParticipantType = 'players' | 'team'
+
 export interface CreateTeamInput {
   player1_name: string
   player2_name?: string | null
-  seed_points?: number
+  dvv_points?: number
+  wvv_points?: number
 }
 
 function teamDisplayName(player1_name: string, player2_name?: string | null): string {
@@ -31,19 +37,20 @@ export interface CreateTournamentInput {
   adminCode: string
   format: TournamentFormat
   court_count: number
+  participantType?: ParticipantType
   groupCount?: number
   qualifiersPerGroup?: number
   teams: CreateTeamInput[]
 }
 
-// Ranks teams by seed_points (best first) when every team has one, otherwise
-// keeps the order the caller submitted them in (manual seeding).
-function rankTeams(teams: CreateTeamInput[]): CreateTeamInput[] {
-  const allHavePoints = teams.every((t) => typeof t.seed_points === 'number')
-  if (!allHavePoints) return teams
-  return [...teams].sort(
-    (a, b) => (b.seed_points as number) - (a.seed_points as number)
-  )
+// Ranks teams by association points (best first) when every team has some,
+// otherwise keeps the order the caller submitted them in (manual seeding).
+// DVV dominates WVV (see compareSeedPoints).
+export function rankTeams(teams: CreateTeamInput[]): CreateTeamInput[] {
+  const hasPoints = (t: CreateTeamInput) =>
+    typeof t.dvv_points === 'number' || typeof t.wvv_points === 'number'
+  if (!teams.every(hasPoints)) return teams
+  return [...teams].sort(compareSeedPoints)
 }
 
 async function insertTournamentRow(
@@ -88,14 +95,16 @@ async function insertTeamRow(
   team: CreateTeamInput
 ) {
   const res = await client.query(
-    `INSERT INTO "Teams" (tournament_id, group_id, player1_name, player2_name, seed_points)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *;`,
+    `INSERT INTO "Teams"
+       (tournament_id, group_id, player1_name, player2_name, dvv_points, wvv_points)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;`,
     [
       tournamentId,
       groupId,
       team.player1_name,
       team.player2_name ?? null,
-      team.seed_points ?? null
+      team.dvv_points ?? null,
+      team.wvv_points ?? null
     ]
   )
   return res.rows[0]
@@ -169,6 +178,15 @@ export async function createTournamentWithBracket(
   }
   if (!input.adminCode || input.adminCode.trim() === '') {
     throw new Error('adminCode ist erforderlich')
+  }
+  const participantType: ParticipantType = input.participantType ?? 'players'
+  if (participantType === 'players') {
+    const missingPartner = input.teams.some(
+      (t) => !t.player2_name || t.player2_name.trim() === ''
+    )
+    if (missingPartner) {
+      throw new Error('Im Modus "2 Spieler" ist für jedes Team ein zweiter Spieler erforderlich')
+    }
   }
   if (
     input.format === 'groups_ko' &&

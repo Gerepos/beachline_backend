@@ -17,6 +17,8 @@ export interface Team {
   group_id: number
   player1_name: string
   player2_name: string | null
+  dvv_points: number | null
+  wvv_points: number | null
   seed_points: number | null
   seed_position: number | null
 }
@@ -66,10 +68,15 @@ export interface Bracket {
   sets: SetResult[]
 }
 
+// 'players' = two player names per team (both required, doubles).
+// 'team'    = a single team name per team.
+export type ParticipantType = 'players' | 'team'
+
 export interface CreateTeamInput {
   player1_name: string
   player2_name?: string
-  seed_points?: number
+  dvv_points?: number
+  wvv_points?: number
 }
 
 export interface CreateTournamentInput {
@@ -79,6 +86,7 @@ export interface CreateTournamentInput {
   adminCode: string
   format: TournamentFormat
   court_count: number
+  participantType: ParticipantType
   groupCount?: number
   qualifiersPerGroup?: number
   teams: CreateTeamInput[]

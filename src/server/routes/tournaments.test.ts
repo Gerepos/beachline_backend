@@ -180,6 +180,53 @@ describe('POST /tournaments', () => {
     })
   }, 20000)
 
+  test('participant type "team" allows single-name entries', async () => {
+    const code = `code-team-${Date.now()}`
+    const namedTeams = Array.from({ length: 8 }, (_, i) => ({
+      player1_name: `Team ${i + 1}`
+    }))
+    const createRes = await request(server)
+      .post('/tournaments')
+      .send({
+        start: new Date().toISOString(),
+        courts: '1-2',
+        password: code,
+        adminCode: `admin-${code}`,
+        format: 'single_elim',
+        court_count: 2,
+        participantType: 'team',
+        teams: namedTeams
+      })
+    expect(createRes.status).toBe(201)
+
+    const getRes = await request(server).get(`/tournaments/${code}`)
+    expect(getRes.body.teams).toHaveLength(8)
+    getRes.body.teams.forEach((t: { player2_name: string | null }) =>
+      expect(t.player2_name).toBeNull()
+    )
+  })
+
+  test('"2 Spieler" mode rejects a team without a second player', async () => {
+    const teams = Array.from({ length: 8 }, (_, i) => ({
+      player1_name: `A${i}`,
+      player2_name: `B${i}`
+    }))
+    teams[0].player2_name = ''
+    const res = await request(server)
+      .post('/tournaments')
+      .send({
+        start: new Date().toISOString(),
+        courts: '1-2',
+        password: `code-noteam-${Date.now()}`,
+        adminCode: 'admin-noteam',
+        format: 'single_elim',
+        court_count: 2,
+        participantType: 'players',
+        teams
+      })
+    expect(res.status).toBe(400)
+  })
+
   test('unknown code returns 404', async () => {
     const res = await request(server).get('/tournaments/does-not-exist')
     expect(res.status).toBe(404)
