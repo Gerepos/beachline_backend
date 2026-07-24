@@ -3,11 +3,8 @@ import { Express } from 'express'
 import { setupExpressServer } from './server'
 
 let server: Express
-beforeAll(() => {
-  setupExpressServer().then((ser) => {
-    server = ser
-    console.log('Received Server')
-  })
+beforeAll(async () => {
+  server = await setupExpressServer()
 })
 
 describe('GET /api', () => {

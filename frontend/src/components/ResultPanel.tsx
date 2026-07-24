@@ -6,11 +6,12 @@ import { teamName } from '../teamName'
 interface Props {
   match: Match
   teams: Team[]
+  code: string
   onClose: () => void
   onUpdated: (match: Match) => void
 }
 
-export default function ResultPanel({ match, teams, onClose, onUpdated }: Props) {
+export default function ResultPanel({ match, teams, code, onClose, onUpdated }: Props) {
   const [points1, setPoints1] = useState('')
   const [points2, setPoints2] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -24,7 +25,7 @@ export default function ResultPanel({ match, teams, onClose, onUpdated }: Props)
     setError(null)
     setBusy(true)
     try {
-      const updated = await addResult(match.match_id, Number(points1), Number(points2))
+      const updated = await addResult(match.match_id, Number(points1), Number(points2), code)
       onUpdated(updated)
       setPoints1('')
       setPoints2('')
@@ -39,7 +40,7 @@ export default function ResultPanel({ match, teams, onClose, onUpdated }: Props)
     setError(null)
     setBusy(true)
     try {
-      const updated = await undoResult(match.match_id)
+      const updated = await undoResult(match.match_id, code)
       onUpdated(updated)
     } catch (err) {
       setError((err as Error).message)

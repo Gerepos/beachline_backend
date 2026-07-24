@@ -3,6 +3,17 @@ import { Pool } from 'pg'
 async function setup() {
   // print info
   const test_db = process.env.PGDATABASE
+
+  // Safety guard: this script DROPs the target database. Refuse to run unless
+  // the name clearly marks a test database, so a mis-pointed PGDATABASE can
+  // never wipe production/dev data.
+  if (!test_db || !/test/i.test(test_db)) {
+    console.error(
+      `Refusing to run setup-test-db: PGDATABASE ("${test_db ?? ''}") must contain "test".`
+    )
+    process.exit(1)
+  }
+
   console.log(
     `preparing 
       test-db:    ${test_db}

@@ -4,7 +4,9 @@ export interface Tournament {
   tournament_id: number
   start: string
   courts: string
-  password: string
+  // Not returned by GET /tournaments/:code (the server strips it); the client
+  // already holds the code it used to open the tournament.
+  password?: string
   format: TournamentFormat
   court_count: number
 }

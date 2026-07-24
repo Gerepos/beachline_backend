@@ -2,6 +2,28 @@ import { PoolClient } from 'pg'
 import Pool from './pool'
 import { matchWinner, SetScore } from '../tournament'
 
+// Thrown when a write is attempted without the correct tournament access code.
+// The route maps this to 403 (as opposed to the generic 400 for domain errors).
+export class AccessError extends Error {}
+
+// A match write is only allowed by someone who holds the tournament's access
+// code. Verified inside the same transaction that mutates the match, using the
+// match's own tournament_id - so knowing a bare match id is not enough.
+async function assertAccess(
+  client: PoolClient,
+  tournamentId: number,
+  code: string
+) {
+  const res = await client.query(
+    `SELECT password FROM "Tournaments" WHERE tournament_id = $1`,
+    [tournamentId]
+  )
+  const row = res.rows[0]
+  if (!row || typeof code !== 'string' || row.password !== code) {
+    throw new AccessError('Kein Zugriff auf dieses Turnier')
+  }
+}
+
 async function getMatchRow(client: PoolClient, matchId: number) {
   const res = await client.query(
     `SELECT * FROM "Matches" WHERE match_id = $1 FOR UPDATE`,
@@ -100,6 +122,7 @@ async function hasAnySets(
 
 interface MatchRow {
   match_id: number
+  tournament_id: number
   team1_id: number | null
   team2_id: number | null
   winner_id: number | null
@@ -113,7 +136,8 @@ interface MatchRow {
 export async function addSetResult(
   matchId: number,
   points_team1: number,
-  points_team2: number
+  points_team2: number,
+  code: string
 ) {
   const client = await Pool.connect()
   try {
@@ -121,6 +145,7 @@ export async function addSetResult(
 
     const match: MatchRow | null = await getMatchRow(client, matchId)
     if (!match) throw new Error('Match nicht gefunden')
+    await assertAccess(client, match.tournament_id, code)
     if (!match.team1_id || !match.team2_id) {
       throw new Error(
         'Beide Teams müssen feststehen, bevor ein Ergebnis eingetragen werden kann'
@@ -155,13 +180,14 @@ export async function addSetResult(
   }
 }
 
-export async function undoLastSet(matchId: number) {
+export async function undoLastSet(matchId: number, code: string) {
   const client = await Pool.connect()
   try {
     await client.query('BEGIN')
 
     const match: MatchRow | null = await getMatchRow(client, matchId)
     if (!match) throw new Error('Match nicht gefunden')
+    await assertAccess(client, match.tournament_id, code)
 
     if (
       (await hasAnySets(client, match.next_match_id)) ||

@@ -53,6 +53,9 @@ router.get('/:code', async (req, res) => {
     return
   }
   const bracket = await getBracket(tournament.tournament_id)
+  // The caller already holds the code (they used it to fetch), so echoing it
+  // back adds no value and needlessly ships the secret in every response.
+  delete tournament.password
   res.json({ tournament, ...bracket })
 })
 

@@ -33,17 +33,22 @@ export async function getTournament(code: string): Promise<Bracket> {
 export async function addResult(
   matchId: number,
   points_team1: number,
-  points_team2: number
+  points_team2: number,
+  code: string
 ): Promise<Match> {
   const res = await fetch(`${API_BASE}/matches/${matchId}/result`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ points_team1, points_team2 })
+    body: JSON.stringify({ points_team1, points_team2, code })
   })
   return parseOrThrow(res)
 }
 
-export async function undoResult(matchId: number): Promise<Match> {
-  const res = await fetch(`${API_BASE}/matches/${matchId}/undo`, { method: 'POST' })
+export async function undoResult(matchId: number, code: string): Promise<Match> {
+  const res = await fetch(`${API_BASE}/matches/${matchId}/undo`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code })
+  })
   return parseOrThrow(res)
 }

@@ -166,6 +166,7 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
         <ResultPanel
           match={selectedMatch}
           teams={bracket.teams}
+          code={code}
           onClose={() => setSelectedMatch(null)}
           onUpdated={(m) => {
             setSelectedMatch(m)

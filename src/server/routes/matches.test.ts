@@ -36,21 +36,39 @@ async function createTournament(prefix: string) {
 }
 
 describe('POST /matches/:id/result', () => {
-  test('rejects a tied set', async () => {
-    const { matches } = await createTournament('res-tie')
+  test('rejects a write without the correct access code (403)', async () => {
+    const { matches } = await createTournament('res-noauth')
     const round1Match = matches.find((m: { round: number }) => m.round === 1)
     const res = await request(server)
       .post(`/matches/${round1Match.match_id}/result`)
-      .send({ points_team1: 20, points_team2: 20 })
+      .send({ points_team1: 21, points_team2: 15, code: 'wrong-code' })
+    expect(res.status).toBe(403)
+  })
+
+  test('rejects a request without a code (400)', async () => {
+    const { matches } = await createTournament('res-nocode')
+    const round1Match = matches.find((m: { round: number }) => m.round === 1)
+    const res = await request(server)
+      .post(`/matches/${round1Match.match_id}/result`)
+      .send({ points_team1: 21, points_team2: 15 })
+    expect(res.status).toBe(400)
+  })
+
+  test('rejects a tied set', async () => {
+    const { code, matches } = await createTournament('res-tie')
+    const round1Match = matches.find((m: { round: number }) => m.round === 1)
+    const res = await request(server)
+      .post(`/matches/${round1Match.match_id}/result`)
+      .send({ points_team1: 20, points_team2: 20, code })
     expect(res.status).toBe(400)
   })
 
   test('rejects entering a result for a match whose teams are not both known', async () => {
-    const { matches } = await createTournament('res-tbd')
+    const { code, matches } = await createTournament('res-tbd')
     const round2Match = matches.find((m: { round: number }) => m.round === 2)
     const res = await request(server)
       .post(`/matches/${round2Match.match_id}/result`)
-      .send({ points_team1: 21, points_team2: 15 })
+      .send({ points_team1: 21, points_team2: 15, code })
     expect(res.status).toBe(400)
   })
 
@@ -60,14 +78,14 @@ describe('POST /matches/:id/result', () => {
 
     let res = await request(server)
       .post(`/matches/${round1Match.match_id}/result`)
-      .send({ points_team1: 21, points_team2: 18 })
+      .send({ points_team1: 21, points_team2: 18, code })
     expect(res.status).toBe(200)
     expect(res.body.status).toBe('live')
     expect(res.body.winner_id).toBeNull()
 
     res = await request(server)
       .post(`/matches/${round1Match.match_id}/result`)
-      .send({ points_team1: 21, points_team2: 15 })
+      .send({ points_team1: 21, points_team2: 15, code })
     expect(res.status).toBe(200)
     expect(res.body.status).toBe('done')
     expect(res.body.winner_id).toBe(round1Match.team1_id)
@@ -81,37 +99,50 @@ describe('POST /matches/:id/result', () => {
   })
 
   test('cannot add a result once the match is already done', async () => {
-    const { matches } = await createTournament('res-done')
+    const { code, matches } = await createTournament('res-done')
     const round1Match = matches.find((m: { round: number }) => m.round === 1)
     await request(server)
       .post(`/matches/${round1Match.match_id}/result`)
-      .send({ points_team1: 21, points_team2: 10 })
+      .send({ points_team1: 21, points_team2: 10, code })
     await request(server)
       .post(`/matches/${round1Match.match_id}/result`)
-      .send({ points_team1: 21, points_team2: 10 })
+      .send({ points_team1: 21, points_team2: 10, code })
 
     const res = await request(server)
       .post(`/matches/${round1Match.match_id}/result`)
-      .send({ points_team1: 21, points_team2: 10 })
+      .send({ points_team1: 21, points_team2: 10, code })
     expect(res.status).toBe(400)
   })
 })
 
 describe('POST /matches/:id/undo', () => {
+  test('rejects undo without the correct access code (403)', async () => {
+    const { code, matches } = await createTournament('undo-noauth')
+    const round1Match = matches.find((m: { round: number }) => m.round === 1)
+    await request(server)
+      .post(`/matches/${round1Match.match_id}/result`)
+      .send({ points_team1: 21, points_team2: 10, code })
+
+    const res = await request(server)
+      .post(`/matches/${round1Match.match_id}/undo`)
+      .send({ code: 'wrong-code' })
+    expect(res.status).toBe(403)
+  })
+
   test('undoes the last set and clears the decided winner', async () => {
-    const { matches } = await createTournament('undo-basic')
+    const { code, matches } = await createTournament('undo-basic')
     const round1Match = matches.find((m: { round: number }) => m.round === 1)
 
     await request(server)
       .post(`/matches/${round1Match.match_id}/result`)
-      .send({ points_team1: 21, points_team2: 10 })
+      .send({ points_team1: 21, points_team2: 10, code })
     await request(server)
       .post(`/matches/${round1Match.match_id}/result`)
-      .send({ points_team1: 21, points_team2: 10 })
+      .send({ points_team1: 21, points_team2: 10, code })
 
-    const undoRes = await request(server).post(
-      `/matches/${round1Match.match_id}/undo`
-    )
+    const undoRes = await request(server)
+      .post(`/matches/${round1Match.match_id}/undo`)
+      .send({ code })
     expect(undoRes.status).toBe(200)
     expect(undoRes.body.status).toBe('live')
     expect(undoRes.body.winner_id).toBeNull()
@@ -119,12 +150,12 @@ describe('POST /matches/:id/undo', () => {
     // and the winner should now be resettable/re-enterable
     const again = await request(server)
       .post(`/matches/${round1Match.match_id}/result`)
-      .send({ points_team1: 12, points_team2: 21 })
+      .send({ points_team1: 12, points_team2: 21, code })
     expect(again.status).toBe(200)
   })
 
   test('rejects undo once the next round already has a result', async () => {
-    const { matches } = await createTournament('undo-locked')
+    const { code, matches } = await createTournament('undo-locked')
     const round1Matches = matches.filter(
       (m: { round: number }) => m.round === 1
     )
@@ -133,10 +164,10 @@ describe('POST /matches/:id/undo', () => {
     for (const m of round1Matches.slice(0, 2)) {
       await request(server)
         .post(`/matches/${m.match_id}/result`)
-        .send({ points_team1: 21, points_team2: 5 })
+        .send({ points_team1: 21, points_team2: 5, code })
       await request(server)
         .post(`/matches/${m.match_id}/result`)
-        .send({ points_team1: 21, points_team2: 5 })
+        .send({ points_team1: 21, points_team2: 5, code })
     }
 
     const round2Match = matches.find(
@@ -145,20 +176,20 @@ describe('POST /matches/:id/undo', () => {
     )
     await request(server)
       .post(`/matches/${round2Match.match_id}/result`)
-      .send({ points_team1: 21, points_team2: 10 })
+      .send({ points_team1: 21, points_team2: 10, code })
 
-    const undoRes = await request(server).post(
-      `/matches/${round1Matches[0].match_id}/undo`
-    )
+    const undoRes = await request(server)
+      .post(`/matches/${round1Matches[0].match_id}/undo`)
+      .send({ code })
     expect(undoRes.status).toBe(400)
   })
 
   test('rejects undo when there is nothing to undo', async () => {
-    const { matches } = await createTournament('undo-empty')
+    const { code, matches } = await createTournament('undo-empty')
     const round1Match = matches.find((m: { round: number }) => m.round === 1)
-    const res = await request(server).post(
-      `/matches/${round1Match.match_id}/undo`
-    )
+    const res = await request(server)
+      .post(`/matches/${round1Match.match_id}/undo`)
+      .send({ code })
     expect(res.status).toBe(400)
   })
 })
