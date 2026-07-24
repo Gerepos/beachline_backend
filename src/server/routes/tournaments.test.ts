@@ -231,4 +231,203 @@ describe('POST /tournaments', () => {
     const res = await request(server).get('/tournaments/does-not-exist')
     expect(res.status).toBe(404)
   })
+
+  test('"2 Spieler" mode is rejected for sportType "hall"', async () => {
+    const res = await request(server)
+      .post('/tournaments')
+      .send({
+        start: new Date().toISOString(),
+        courts: '1-2',
+        password: `code-hall-players-${Date.now()}`,
+        adminCode: 'admin-hall-players',
+        format: 'single_elim',
+        court_count: 2,
+        sportType: 'hall',
+        participantType: 'players',
+        teams: eightTeams('hallplayers')
+      })
+    expect(res.status).toBe(400)
+  })
+
+  test('sportType "hall" strips dvv/wvv points and defaults points_per_set to 25', async () => {
+    const code = `code-hall-${Date.now()}`
+    const teams = Array.from({ length: 8 }, (_, i) => ({
+      player1_name: `Hallenteam ${i + 1}`,
+      dvv_points: 5,
+      wvv_points: 500
+    }))
+    const createRes = await request(server)
+      .post('/tournaments')
+      .send({
+        start: new Date().toISOString(),
+        courts: '1-2',
+        password: code,
+        adminCode: `admin-${code}`,
+        format: 'single_elim',
+        court_count: 2,
+        sportType: 'hall',
+        participantType: 'team',
+        teams
+      })
+    expect(createRes.status).toBe(201)
+    expect(createRes.body.sport_type).toBe('hall')
+    expect(createRes.body.points_per_set).toBe(25)
+    expect(createRes.body.deciding_set_points).toBe(15)
+    expect(createRes.body.sets_to_win).toBe(2)
+
+    const getRes = await request(server).get(`/tournaments/${code}`)
+    getRes.body.teams.forEach((t: { dvv_points: number | null; wvv_points: number | null }) => {
+      expect(t.dvv_points).toBeNull()
+      expect(t.wvv_points).toBeNull()
+    })
+  })
+
+  test('invalid setsToWin is rejected', async () => {
+    const res = await request(server)
+      .post('/tournaments')
+      .send({
+        start: new Date().toISOString(),
+        courts: '1-2',
+        password: `code-badsets-${Date.now()}`,
+        adminCode: 'admin-badsets',
+        format: 'single_elim',
+        court_count: 2,
+        setsToWin: 4,
+        teams: eightTeams('badsets')
+      })
+    expect(res.status).toBe(400)
+  })
+})
+
+describe('POST /tournaments - groups_ko_tiered', () => {
+  function nineTeams(prefix: string) {
+    return Array.from({ length: 9 }, (_, i) => ({ player1_name: `${prefix}${i + 1}` }))
+  }
+
+  async function playMatch(matchId: number, adminCode: string) {
+    await request(server)
+      .post(`/matches/${matchId}/result`)
+      .send({ points_team1: 21, points_team2: 10, code: adminCode })
+    await request(server)
+      .post(`/matches/${matchId}/result`)
+      .send({ points_team1: 21, points_team2: 10, code: adminCode })
+  }
+
+  async function playPending(
+    code: string,
+    adminCode: string,
+    filter: (m: { status: string; team1_id: number | null; team2_id: number | null }) => boolean
+  ) {
+    const before = await request(server).get(`/tournaments/${code}`)
+    const toPlay = before.body.matches.filter(
+      (m: { status: string; team1_id: number | null; team2_id: number | null }) =>
+        m.status === 'pending' && m.team1_id !== null && m.team2_id !== null && filter(m)
+    )
+    for (const m of toPlay) {
+      await playMatch(m.match_id, adminCode)
+    }
+    return request(server).get(`/tournaments/${code}`)
+  }
+
+  test('rejects poolDepth outside [2, largest phase-1 group]', async () => {
+    const res = await request(server)
+      .post('/tournaments')
+      .send({
+        start: new Date().toISOString(),
+        courts: '1-3',
+        password: `code-tiered-badpool-${Date.now()}`,
+        adminCode: 'admin-tiered-badpool',
+        format: 'groups_ko_tiered',
+        court_count: 3,
+        participantType: 'team',
+        groupCount: 3,
+        poolDepth: 4, // groups of 3 -> max valid poolDepth is 3
+        teams: nineTeams('tbp')
+      })
+    expect(res.status).toBe(400)
+  })
+
+  test('phase 1 -> placement pools -> band 1 -> band 2 (merging with the next pool)', async () => {
+    const code = `code-tiered-${Date.now()}`
+    const adminCode = `admin-${code}`
+    const createRes = await request(server)
+      .post('/tournaments')
+      .send({
+        start: new Date().toISOString(),
+        courts: '1-3',
+        password: code,
+        adminCode,
+        format: 'groups_ko_tiered',
+        court_count: 3,
+        participantType: 'team',
+        groupCount: 3,
+        poolDepth: 3,
+        teams: nineTeams('tier')
+      })
+    expect(createRes.status).toBe(201)
+    expect(createRes.body.pool_depth).toBe(3)
+
+    let bracket = await request(server).get(`/tournaments/${code}`)
+    expect(bracket.body.groups).toHaveLength(3)
+    expect(bracket.body.groups.every((g: { phase: number }) => g.phase === 1)).toBe(true)
+    expect(bracket.body.matches).toHaveLength(9) // 3 groups of 3 -> 3 matches each
+
+    // Play out phase 1 -> should transition into 3 placement pools (phase 2).
+    bracket = await playPending(code, adminCode, () => true)
+    const phase2Groups = bracket.body.groups.filter((g: { phase: number }) => g.phase === 2)
+    expect(phase2Groups).toHaveLength(3)
+    const phase2Matches = bracket.body.matches.filter((m: { group_id: number | null }) =>
+      phase2Groups.some((g: { group_id: number }) => g.group_id === m.group_id)
+    )
+    expect(phase2Matches).toHaveLength(9) // 3 pools of 3 -> 3 matches each
+    expect(bracket.body.matches.filter((m: { tier: number | null }) => m.tier !== null)).toHaveLength(0)
+
+    // Play out phase 2 -> should transition into band 1 (pool 1 + pool 2, 6 participants).
+    bracket = await playPending(code, adminCode, (m) =>
+      phase2Groups.some((g: { group_id: number }) => g.group_id === (m as { group_id?: number }).group_id)
+    )
+    const band1Matches = bracket.body.matches.filter((m: { tier: number | null }) => m.tier === 1)
+    expect(band1Matches.length).toBeGreaterThan(0)
+    expect(band1Matches.every((m: { bracket: string }) => m.bracket === 'winner' || m.bracket === 'bronze')).toBe(
+      true
+    )
+
+    // Play out band 1's round 1 -> should transition into band 2 (round-1 losers + pool 3).
+    bracket = await playPending(code, adminCode, (m) => (m as { tier?: number; round?: number }).tier === 1 && (m as { round?: number }).round === 1)
+    const band2Matches = bracket.body.matches.filter((m: { tier: number | null }) => m.tier === 2)
+    expect(band2Matches.length).toBeGreaterThan(0)
+  }, 90000)
+
+  test('undo is rejected once a downstream stage was generated from it', async () => {
+    const code = `code-tiered-undo-${Date.now()}`
+    const adminCode = `admin-${code}`
+    await request(server)
+      .post('/tournaments')
+      .send({
+        start: new Date().toISOString(),
+        courts: '1-3',
+        password: code,
+        adminCode,
+        format: 'groups_ko_tiered',
+        court_count: 3,
+        participantType: 'team',
+        groupCount: 3,
+        poolDepth: 3,
+        teams: nineTeams('tundo')
+      })
+
+    let bracket = await playPending(code, adminCode, () => true) // finishes phase 1 -> generates phase 2
+    const phase1Match = bracket.body.matches.find(
+      (m: { status: string; group_id: number | null }) =>
+        m.status === 'done' &&
+        bracket.body.groups.find((g: { group_id: number; phase: number }) => g.group_id === m.group_id)
+          ?.phase === 1
+    )
+    expect(phase1Match).toBeDefined()
+
+    const undoRes = await request(server)
+      .post(`/matches/${phase1Match.match_id}/undo`)
+      .send({ code: adminCode })
+    expect(undoRes.status).toBe(400)
+  }, 20000)
 })

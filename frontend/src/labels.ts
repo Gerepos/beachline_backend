@@ -8,6 +8,8 @@ export function formatLabel(format: TournamentFormat): string {
       return 'Double Out'
     case 'groups_ko':
       return 'Gruppenphase + K.O.'
+    case 'groups_ko_tiered':
+      return 'Gruppenphase (mehrstufig) + K.O.'
     default:
       return format
   }

@@ -20,6 +20,11 @@ router.post('/', async (req, res) => {
     participantType,
     groupCount,
     qualifiersPerGroup,
+    poolDepth,
+    sportType,
+    pointsPerSet,
+    decidingSetPoints,
+    setsToWin,
     teams
   } = body
 
@@ -49,6 +54,11 @@ router.post('/', async (req, res) => {
     participantType,
     groupCount,
     qualifiersPerGroup,
+    poolDepth,
+    sportType,
+    pointsPerSet,
+    decidingSetPoints,
+    setsToWin,
     teams
   }
 

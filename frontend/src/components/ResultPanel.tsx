@@ -89,6 +89,8 @@ export default function ResultPanel({
               placeholder="Punkte Team 1"
               value={points1}
               onChange={(e) => setPoints1(e.target.value)}
+              min={0}
+              step={1}
               required
             />
             <input
@@ -96,6 +98,8 @@ export default function ResultPanel({
               placeholder="Punkte Team 2"
               value={points2}
               onChange={(e) => setPoints2(e.target.value)}
+              min={0}
+              step={1}
               required
             />
             <button type="submit" disabled={busy}>

@@ -80,6 +80,24 @@ describe('POST /matches/:id/result', () => {
     expect(res.status).toBe(400)
   })
 
+  test('rejects negative points', async () => {
+    const { adminCode, matches } = await createTournament('res-negative')
+    const round1Match = matches.find((m: { round: number }) => m.round === 1)
+    const res = await request(server)
+      .post(`/matches/${round1Match.match_id}/result`)
+      .send({ points_team1: -1, points_team2: 15, code: adminCode })
+    expect(res.status).toBe(400)
+  })
+
+  test('rejects non-integer points', async () => {
+    const { adminCode, matches } = await createTournament('res-fraction')
+    const round1Match = matches.find((m: { round: number }) => m.round === 1)
+    const res = await request(server)
+      .post(`/matches/${round1Match.match_id}/result`)
+      .send({ points_team1: 21.5, points_team2: 15, code: adminCode })
+    expect(res.status).toBe(400)
+  })
+
   test('rejects entering a result for a match whose teams are not both known', async () => {
     const { adminCode, matches } = await createTournament('res-tbd')
     const round2Match = matches.find((m: { round: number }) => m.round === 2)

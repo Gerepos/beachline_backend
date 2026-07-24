@@ -1,4 +1,9 @@
-export type TournamentFormat = 'single_elim' | 'double_elim' | 'groups_ko'
+export type TournamentFormat =
+  | 'single_elim'
+  | 'double_elim'
+  | 'groups_ko'
+  | 'groups_ko_tiered'
+export type SportType = 'beach' | 'hall' | 'grass'
 
 export interface Tournament {
   tournament_id: number
@@ -9,11 +14,19 @@ export interface Tournament {
   password?: string
   format: TournamentFormat
   court_count: number
+  sport_type: SportType
+  points_per_set: number
+  deciding_set_points: number
+  sets_to_win: number
+  pool_depth: number | null
 }
 
 export interface Team {
   team_id: number
   tournament_id: number
+  // The team's *current* group - for groups_ko_tiered this moves to the
+  // placement pool once phase 2 starts. To find phase-1 membership, derive it
+  // from phase-1 matches (group.phase === 1), not from this field.
   group_id: number
   player1_name: string
   player2_name: string | null
@@ -27,9 +40,11 @@ export interface Group {
   group_id: number
   tournament_id: number
   name: string
+  // 1 = phase-1 group, 2 = phase-2 placement pool (groups_ko_tiered only).
+  phase: number
 }
 
-export type MatchBracket = 'winner' | 'loser' | 'group' | 'grand_final'
+export type MatchBracket = 'winner' | 'loser' | 'group' | 'grand_final' | 'bronze'
 export type MatchStatus = 'pending' | 'live' | 'done' | 'bye'
 
 export interface Match {
@@ -39,6 +54,9 @@ export interface Match {
   round: number
   position: number
   group_id: number | null
+  // Which placement band this match belongs to (groups_ko_tiered only) -
+  // band 1 is the title band, band 2 the next placement band, and so on.
+  tier: number | null
   court_number: number | null
   court_order: number | null
   team1_id: number | null
@@ -89,5 +107,10 @@ export interface CreateTournamentInput {
   participantType: ParticipantType
   groupCount?: number
   qualifiersPerGroup?: number
+  poolDepth?: number
+  sportType: SportType
+  pointsPerSet?: number
+  decidingSetPoints?: number
+  setsToWin?: number
   teams: CreateTeamInput[]
 }

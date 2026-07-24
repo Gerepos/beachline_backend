@@ -11,9 +11,13 @@ import {
   computeGroupStandings,
   selectSeededQualifiers,
   compareSeedPoints,
+  assignPlacementPools,
+  buildPlacementPoolMatches,
+  crossSeedBandParticipants,
+  buildBand,
   MIN_TEAMS
 } from '../tournament'
-import { TournamentFormat } from '../shared'
+import { TournamentFormat, SportType } from '../shared'
 
 // 'players' = enter two player names per team (both required, doubles).
 // 'team'    = enter a single team name per team.
@@ -40,7 +44,18 @@ export interface CreateTournamentInput {
   participantType?: ParticipantType
   groupCount?: number
   qualifiersPerGroup?: number
+  poolDepth?: number
+  sportType?: SportType
+  pointsPerSet?: number
+  decidingSetPoints?: number
+  setsToWin?: number
   teams: CreateTeamInput[]
+}
+
+// Halle spielt Saetze bis 25, Beach/Rasen bis 21 (jeweils offizielle Regel) -
+// der Entscheidungssatz ist bei allen Sportarten identisch 15 Punkte.
+function defaultPointsPerSet(sportType: SportType): number {
+  return sportType === 'hall' ? 25 : 21
 }
 
 // Ranks teams by association points (best first) when every team has some,
@@ -59,10 +74,17 @@ async function insertTournamentRow(
 ) {
   const qualifiersPerGroup =
     input.format === 'groups_ko' ? input.qualifiersPerGroup ?? null : null
+  const poolDepth =
+    input.format === 'groups_ko_tiered' ? input.poolDepth ?? null : null
+  const sportType = input.sportType ?? 'beach'
+  const pointsPerSet = input.pointsPerSet ?? defaultPointsPerSet(sportType)
+  const decidingSetPoints = input.decidingSetPoints ?? 15
+  const setsToWin = input.setsToWin ?? 2
   const res = await client.query(
     `INSERT INTO "Tournaments"
-       (start, courts, password, admin_code, format, court_count, qualifiers_per_group)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;`,
+       (start, courts, password, admin_code, format, court_count, qualifiers_per_group,
+        sport_type, points_per_set, deciding_set_points, sets_to_win, pool_depth)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *;`,
     [
       formatToTimestamp(input.start),
       input.courts,
@@ -70,7 +92,12 @@ async function insertTournamentRow(
       input.adminCode,
       input.format,
       input.court_count,
-      qualifiersPerGroup
+      qualifiersPerGroup,
+      sportType,
+      pointsPerSet,
+      decidingSetPoints,
+      setsToWin,
+      poolDepth
     ]
   )
   return res.rows[0]
@@ -129,8 +156,8 @@ async function persistMatches(
     const res = await client.query(
       `INSERT INTO "Matches"
         (tournament_id, bracket, round, position, group_id, court_number, court_order,
-         team1_id, team2_id, winner_id, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING match_id`,
+         team1_id, team2_id, winner_id, status, tier)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING match_id`,
       [
         tournamentId,
         m.bracket,
@@ -142,7 +169,8 @@ async function persistMatches(
         m.team1?.id ?? null,
         m.team2?.id ?? null,
         m.winner?.id ?? null,
-        m.isBye ? 'bye' : 'pending'
+        m.isBye ? 'bye' : 'pending',
+        m.tier ?? null
       ]
     )
     dbIdByLocalId.set(m.id, res.rows[0].match_id)
@@ -180,6 +208,7 @@ export async function createTournamentWithBracket(
     throw new Error('adminCode ist erforderlich')
   }
   const participantType: ParticipantType = input.participantType ?? 'players'
+  const sportType: SportType = input.sportType ?? 'beach'
   if (participantType === 'players') {
     const missingPartner = input.teams.some(
       (t) => !t.player2_name || t.player2_name.trim() === ''
@@ -187,12 +216,17 @@ export async function createTournamentWithBracket(
     if (missingPartner) {
       throw new Error('Im Modus "2 Spieler" ist für jedes Team ein zweiter Spieler erforderlich')
     }
+    if (sportType !== 'beach') {
+      throw new Error(
+        'Zwei-Spieler-Modus ist nur bei Beachvolleyball verfügbar'
+      )
+    }
   }
   if (
-    input.format === 'groups_ko' &&
+    (input.format === 'groups_ko' || input.format === 'groups_ko_tiered') &&
     (!input.groupCount || input.groupCount < 1)
   ) {
-    throw new Error('groupCount ist für format "groups_ko" erforderlich')
+    throw new Error(`groupCount ist für format "${input.format}" erforderlich`)
   }
   if (
     input.format === 'groups_ko' &&
@@ -202,15 +236,41 @@ export async function createTournamentWithBracket(
       'qualifiersPerGroup ist für format "groups_ko" erforderlich'
     )
   }
+  if (input.format === 'groups_ko_tiered') {
+    const groupCount = input.groupCount as number
+    const maxGroupSize = Math.ceil(input.teams.length / groupCount)
+    if (
+      !input.poolDepth ||
+      input.poolDepth < 2 ||
+      input.poolDepth > maxGroupSize
+    ) {
+      throw new Error(
+        `poolDepth muss zwischen 2 und ${maxGroupSize} liegen (größte Erstrunden-Gruppe)`
+      )
+    }
+  }
+  if (input.setsToWin !== undefined && ![1, 2, 3].includes(input.setsToWin)) {
+    throw new Error('setsToWin muss 1, 2 oder 3 sein (Best of 1/3/5)')
+  }
+  if (input.pointsPerSet !== undefined && input.pointsPerSet < 1) {
+    throw new Error('pointsPerSet muss eine positive Zahl sein')
+  }
+  if (input.decidingSetPoints !== undefined && input.decidingSetPoints < 1) {
+    throw new Error('decidingSetPoints muss eine positive Zahl sein')
+  }
 
   const client = await Pool.connect()
   try {
     await client.query('BEGIN')
 
     const tournament = await insertTournamentRow(client, input)
-    const rankedTeams = rankTeams(input.teams)
+    const rankedTeams = rankTeams(input.teams).map((t) =>
+      sportType === 'beach'
+        ? t
+        : { ...t, dvv_points: undefined, wvv_points: undefined }
+    )
 
-    if (input.format === 'groups_ko') {
+    if (input.format === 'groups_ko' || input.format === 'groups_ko_tiered') {
       const groupCount = input.groupCount as number
       const placeholderTeams: BracketTeam[] = rankedTeams.map((t, idx) => ({
         id: idx + 1,
@@ -429,4 +489,239 @@ export async function generateKnockoutStage(
     [tournamentId]
   )
   return created.rows
+}
+
+function toBracketTeam(
+  row: { teamId: number },
+  namesByTeamId: Map<number, string>
+): BracketTeam {
+  return {
+    id: row.teamId,
+    name: namesByTeamId.get(row.teamId) ?? String(row.teamId),
+    seed: 0
+  }
+}
+
+// For 'groups_ko_tiered': once every phase-1 group match is decided, rank each
+// group and split teams into placement pools (rank 1 -> pool 1, ..., rank >=
+// poolDepth folded into the last pool), then persist a fresh round-robin per
+// pool as new phase-2 Groups. Idempotent/guarded like generateKnockoutStage -
+// phase-2 Groups existing at all means this has already run.
+export async function generatePlacementPools(
+  client: PoolClient,
+  tournamentId: number
+) {
+  const tRes = await client.query(
+    `SELECT format, pool_depth, court_count FROM "Tournaments" WHERE tournament_id = $1`,
+    [tournamentId]
+  )
+  const tournament = tRes.rows[0]
+  if (!tournament || tournament.format !== 'groups_ko_tiered' || !tournament.pool_depth) {
+    return []
+  }
+
+  const phase2Exists = await client.query(
+    `SELECT 1 FROM "Groups" WHERE tournament_id = $1 AND phase = 2 LIMIT 1`,
+    [tournamentId]
+  )
+  if ((phase2Exists.rowCount ?? 0) > 0) return []
+
+  const pending = await client.query(
+    `SELECT 1 FROM "Matches" m
+     JOIN "Groups" g ON g.group_id = m.group_id
+     WHERE m.tournament_id = $1 AND m.bracket = 'group' AND g.phase = 1 AND m.status <> 'done'
+     LIMIT 1`,
+    [tournamentId]
+  )
+  if ((pending.rowCount ?? 0) > 0) return []
+  const anyPhase1 = await client.query(
+    `SELECT 1 FROM "Matches" m
+     JOIN "Groups" g ON g.group_id = m.group_id
+     WHERE m.tournament_id = $1 AND m.bracket = 'group' AND g.phase = 1
+     LIMIT 1`,
+    [tournamentId]
+  )
+  if ((anyPhase1.rowCount ?? 0) === 0) return []
+
+  const [teamsR, groupsR, matchesR, setsR] = await Promise.all([
+    client.query(`SELECT * FROM "Teams" WHERE tournament_id = $1`, [tournamentId]),
+    client.query(
+      `SELECT * FROM "Groups" WHERE tournament_id = $1 AND phase = 1 ORDER BY group_id`,
+      [tournamentId]
+    ),
+    client.query(`SELECT * FROM "Matches" WHERE tournament_id = $1`, [tournamentId]),
+    client.query(
+      `SELECT s.* FROM "Sets" s
+       JOIN "Matches" m ON m.match_id = s.match_id
+       WHERE m.tournament_id = $1 AND s.voided = false`,
+      [tournamentId]
+    )
+  ])
+
+  const namesByTeamId = new Map<number, string>(
+    teamsR.rows.map((t) => [t.team_id, teamDisplayName(t.player1_name, t.player2_name)])
+  )
+  const standings = computeGroupStandings(
+    teamsR.rows,
+    groupsR.rows.map((g) => g.group_id),
+    matchesR.rows,
+    setsR.rows
+  )
+  const rankedGroups: BracketTeam[][] = standings.map((g) =>
+    g.rows.map((row) => toBracketTeam(row, namesByTeamId))
+  )
+  const pools = assignPlacementPools(rankedGroups, tournament.pool_depth)
+
+  const groupDbIdByIndex = new Map<number, number>()
+  for (let poolIndex = 0; poolIndex < pools.length; poolIndex++) {
+    const groupRow = await client.query(
+      `INSERT INTO "Groups" (tournament_id, name, phase) VALUES ($1, $2, 2) RETURNING *;`,
+      [tournamentId, `Platzierungsgruppe ${poolIndex + 1}`]
+    )
+    const poolGroupId = groupRow.rows[0].group_id
+    groupDbIdByIndex.set(poolIndex, poolGroupId)
+    // Move each team's current group to its new pool - computeGroupStandings
+    // (used both here going forward and by advanceTieredBand) looks teams up
+    // by their *current* Teams.group_id, not by match history.
+    for (const t of pools[poolIndex]) {
+      await client.query(`UPDATE "Teams" SET group_id = $1 WHERE team_id = $2`, [
+        poolGroupId,
+        t.id
+      ])
+    }
+  }
+
+  let matchId = 0
+  const poolMatches = buildPlacementPoolMatches(pools, () => ++matchId)
+  const scheduled = assignCourts(poolMatches, tournament.court_count)
+  await persistMatches(client, tournamentId, scheduled, groupDbIdByIndex)
+
+  const created = await client.query(
+    `SELECT m.* FROM "Matches" m
+     JOIN "Groups" g ON g.group_id = m.group_id
+     WHERE m.tournament_id = $1 AND g.phase = 2
+     ORDER BY m.round, m.position`,
+    [tournamentId]
+  )
+  return created.rows
+}
+
+// For 'groups_ko_tiered': advances the placement-band cascade by exactly one
+// band per call (band 1 = pool 1 + pool 2 cross-seeded; band N+1 = band N's
+// real round-1 losers cross-seeded with the next pool, or on their own once
+// pools run out). Idempotent - a band with tier = currentTier + 1 already
+// existing means this step already ran. No-op until phase 2 is fully decided
+// and, for band 2+, until the current band's round 1 is fully decided too.
+export async function advanceTieredBand(
+  client: PoolClient,
+  tournamentId: number
+) {
+  const tRes = await client.query(
+    `SELECT format, pool_depth, court_count FROM "Tournaments" WHERE tournament_id = $1`,
+    [tournamentId]
+  )
+  const tournament = tRes.rows[0]
+  if (!tournament || tournament.format !== 'groups_ko_tiered' || !tournament.pool_depth) {
+    return []
+  }
+
+  const poolGroupsRes = await client.query(
+    `SELECT group_id FROM "Groups" WHERE tournament_id = $1 AND phase = 2 ORDER BY group_id`,
+    [tournamentId]
+  )
+  const poolGroupIds: number[] = poolGroupsRes.rows.map((g) => g.group_id)
+  if (poolGroupIds.length === 0) return [] // phase 1 -> phase 2 hasn't happened yet
+
+  const phase2Pending = await client.query(
+    `SELECT 1 FROM "Matches" WHERE tournament_id = $1 AND group_id = ANY($2::int[]) AND status <> 'done' LIMIT 1`,
+    [tournamentId, poolGroupIds]
+  )
+  if ((phase2Pending.rowCount ?? 0) > 0) return []
+
+  const tierRes = await client.query(
+    `SELECT COALESCE(MAX(tier), 0) AS max_tier FROM "Matches" WHERE tournament_id = $1 AND tier IS NOT NULL`,
+    [tournamentId]
+  )
+  const currentTier: number = tierRes.rows[0].max_tier
+
+  const nextTierExists = await client.query(
+    `SELECT 1 FROM "Matches" WHERE tournament_id = $1 AND tier = $2 LIMIT 1`,
+    [tournamentId, currentTier + 1]
+  )
+  if ((nextTierExists.rowCount ?? 0) > 0) return []
+
+  const [teamsR, matchesR, setsR] = await Promise.all([
+    client.query(`SELECT * FROM "Teams" WHERE tournament_id = $1`, [tournamentId]),
+    client.query(`SELECT * FROM "Matches" WHERE tournament_id = $1`, [tournamentId]),
+    client.query(
+      `SELECT s.* FROM "Sets" s
+       JOIN "Matches" m ON m.match_id = s.match_id
+       WHERE m.tournament_id = $1 AND s.voided = false`,
+      [tournamentId]
+    )
+  ])
+  const namesByTeamId = new Map<number, string>(
+    teamsR.rows.map((t) => [t.team_id, teamDisplayName(t.player1_name, t.player2_name)])
+  )
+
+  let participants: BracketTeam[]
+  const nextBandTier = currentTier + 1
+
+  if (currentTier === 0) {
+    if (poolGroupIds.length < 2) return []
+    const standings = computeGroupStandings(teamsR.rows, poolGroupIds, matchesR.rows, setsR.rows)
+    const pool1Ranked = standings[0].rows.map((r) => toBracketTeam(r, namesByTeamId))
+    const pool2Ranked = standings[1].rows.map((r) => toBracketTeam(r, namesByTeamId))
+    participants = crossSeedBandParticipants(pool1Ranked, pool2Ranked)
+  } else {
+    const round1Pending = await client.query(
+      `SELECT 1 FROM "Matches"
+       WHERE tournament_id = $1 AND tier = $2 AND round = 1 AND status NOT IN ('done','bye')
+       LIMIT 1`,
+      [tournamentId, currentTier]
+    )
+    if ((round1Pending.rowCount ?? 0) > 0) return []
+
+    const round1Rows = matchesR.rows.filter(
+      (m) => m.tier === currentTier && m.round === 1 && m.status === 'done'
+    )
+    const losers: BracketTeam[] = round1Rows.map((m) => {
+      const loserId = m.winner_id === m.team1_id ? m.team2_id : m.team1_id
+      return toBracketTeam({ teamId: loserId }, namesByTeamId)
+    })
+
+    const nextPoolGroupId = poolGroupIds[currentTier + 1]
+    let nextPoolRanked: BracketTeam[] = []
+    if (nextPoolGroupId !== undefined) {
+      const standings = computeGroupStandings(teamsR.rows, [nextPoolGroupId], matchesR.rows, setsR.rows)
+      nextPoolRanked = standings[0].rows.map((r) => toBracketTeam(r, namesByTeamId))
+    }
+    participants = crossSeedBandParticipants(losers, nextPoolRanked)
+  }
+
+  if (participants.length < 2) return [] // cascade complete - nothing left to play for
+
+  let matchId = 0
+  const { matches: bandMatches } = buildBand(participants, nextBandTier, () => ++matchId)
+  const scheduled = assignCourts(bandMatches, tournament.court_count)
+  await persistMatches(client, tournamentId, scheduled, null)
+
+  const created = await client.query(
+    `SELECT * FROM "Matches" WHERE tournament_id = $1 AND tier = $2 ORDER BY round, position`,
+    [tournamentId, nextBandTier]
+  )
+  return created.rows
+}
+
+// Single entry point for matchQueries.ts to call after every result: tries the
+// phase1->phase2 transition, then tries to advance the band cascade by one
+// step. Both are self-guarded no-ops for non-'groups_ko_tiered' tournaments
+// and for steps whose preconditions aren't met yet.
+export async function advanceTieredTournament(
+  client: PoolClient,
+  tournamentId: number
+) {
+  const fromPools = await generatePlacementPools(client, tournamentId)
+  const fromBand = await advanceTieredBand(client, tournamentId)
+  return [...fromPools, ...fromBand]
 }

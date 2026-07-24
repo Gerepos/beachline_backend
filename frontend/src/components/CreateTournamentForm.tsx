@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createTournament } from '../api'
-import type { CreateTeamInput, ParticipantType, TournamentFormat } from '../types'
+import type { CreateTeamInput, ParticipantType, SportType, TournamentFormat } from '../types'
 
 interface Props {
   onCreated: (code: string) => void
@@ -47,9 +47,14 @@ export default function CreateTournamentForm({ onCreated }: Props) {
   const [adminCode, setAdminCode] = useState('')
   const [format, setFormat] = useState<TournamentFormat>('single_elim')
   const [participantType, setParticipantType] = useState<ParticipantType>('players')
+  const [sportType, setSportType] = useState<SportType>('beach')
+  const [pointsPerSet, setPointsPerSet] = useState(21)
+  const [decidingSetPoints, setDecidingSetPoints] = useState(15)
+  const [setsToWin, setSetsToWin] = useState(2)
   const [courtCount, setCourtCount] = useState(2)
   const [groupCount, setGroupCount] = useState(2)
   const [qualifiersPerGroup, setQualifiersPerGroup] = useState(2)
+  const [poolDepth, setPoolDepth] = useState(4) // default: ceil(8 teams / 2 groups)
   const [teams, setTeams] = useState<CreateTeamInput[]>(
     Array.from({ length: 8 }, emptyTeam)
   )
@@ -57,6 +62,21 @@ export default function CreateTournamentForm({ onCreated }: Props) {
   const [submitting, setSubmitting] = useState(false)
 
   const twoPlayers = participantType === 'players'
+
+  // Halle/Rasen: nur Team-Namen (kein "2 Spieler"-Modus), Punkte-pro-Satz
+  // auf den sportüblichen Default zurücksetzen (Halle spielt bis 25).
+  function handleSportTypeChange(next: SportType) {
+    setSportType(next)
+    setPointsPerSet(next === 'hall' ? 25 : 21)
+    if (next !== 'beach') setParticipantType('team')
+  }
+
+  // poolDepth default = "one placement pool per rank" (largest phase-1 group
+  // size, no folding) - grows automatically with groupCount, user can lower it.
+  function handleGroupCountChange(value: number) {
+    setGroupCount(value)
+    setPoolDepth(Math.ceil(teams.length / value))
+  }
 
   function updateName(index: number, field: 'player1_name' | 'player2_name', value: string) {
     setTeams((prev) => prev.map((t, i) => (i === index ? { ...t, [field]: value } : t)))
@@ -105,13 +125,19 @@ export default function CreateTournamentForm({ onCreated }: Props) {
         format,
         court_count: courtCount,
         participantType,
-        groupCount: format === 'groups_ko' ? groupCount : undefined,
+        groupCount:
+          format === 'groups_ko' || format === 'groups_ko_tiered' ? groupCount : undefined,
         qualifiersPerGroup: format === 'groups_ko' ? qualifiersPerGroup : undefined,
+        poolDepth: format === 'groups_ko_tiered' ? poolDepth : undefined,
+        sportType,
+        pointsPerSet,
+        decidingSetPoints: setsToWin > 1 ? decidingSetPoints : undefined,
+        setsToWin,
         teams: teams.map((t) => ({
           player1_name: t.player1_name,
           player2_name: twoPlayers ? t.player2_name?.trim() || undefined : undefined,
-          dvv_points: t.dvv_points,
-          wvv_points: t.wvv_points
+          dvv_points: sportType === 'beach' ? t.dvv_points : undefined,
+          wvv_points: sportType === 'beach' ? t.wvv_points : undefined
         }))
       })
       onCreated(password)
@@ -157,45 +183,107 @@ export default function CreateTournamentForm({ onCreated }: Props) {
           <option value="single_elim">Single Out</option>
           <option value="double_elim">Double Out</option>
           <option value="groups_ko">Gruppenphase + K.O.</option>
+          <option value="groups_ko_tiered">Gruppenphase (mehrstufig) + K.O.</option>
         </select>
       </label>
 
       <label>
-        Eingabe pro Team
+        Sportart
         <select
-          value={participantType}
-          onChange={(e) => setParticipantType(e.target.value as ParticipantType)}
+          value={sportType}
+          onChange={(e) => handleSportTypeChange(e.target.value as SportType)}
         >
-          <option value="players">2 Spieler</option>
-          <option value="team">Ein Team (Name)</option>
+          <option value="beach">Beachvolleyball</option>
+          <option value="hall">Hallenvolleyball</option>
+          <option value="grass">Rasenvolleyball</option>
         </select>
       </label>
 
+      <label>
+        Gewinnsätze
+        <select value={setsToWin} onChange={(e) => setSetsToWin(Number(e.target.value))}>
+          <option value={1}>Best of 1 (1 Gewinnsatz)</option>
+          <option value={2}>Best of 3 (2 Gewinnsätze)</option>
+          <option value={3}>Best of 5 (3 Gewinnsätze)</option>
+        </select>
+      </label>
+
+      <label>
+        Punkte pro Satz
+        <input
+          type="number"
+          min={1}
+          value={pointsPerSet}
+          onChange={(e) => setPointsPerSet(Number(e.target.value))}
+        />
+      </label>
+
+      {setsToWin > 1 && (
+        <label>
+          Punkte im Entscheidungssatz
+          <input
+            type="number"
+            min={1}
+            value={decidingSetPoints}
+            onChange={(e) => setDecidingSetPoints(Number(e.target.value))}
+          />
+        </label>
+      )}
+
+      {sportType === 'beach' && (
+        <label>
+          Eingabe pro Team
+          <select
+            value={participantType}
+            onChange={(e) => setParticipantType(e.target.value as ParticipantType)}
+          >
+            <option value="players">2 Spieler</option>
+            <option value="team">Ein Team (Name)</option>
+          </select>
+        </label>
+      )}
+
+      {(format === 'groups_ko' || format === 'groups_ko_tiered') && (
+        <label>
+          Anzahl Gruppen
+          <input
+            type="number"
+            min={1}
+            value={groupCount}
+            onChange={(e) => handleGroupCountChange(Number(e.target.value))}
+          />
+        </label>
+      )}
+
       {format === 'groups_ko' && (
-        <>
-          <label>
-            Anzahl Gruppen
-            <input
-              type="number"
-              min={1}
-              value={groupCount}
-              onChange={(e) => setGroupCount(Number(e.target.value))}
-            />
-          </label>
-          <label>
-            Qualifikanten pro Gruppe (K.O.)
-            <input
-              type="number"
-              min={1}
-              value={qualifiersPerGroup}
-              onChange={(e) => setQualifiersPerGroup(Number(e.target.value))}
-            />
-          </label>
-        </>
+        <label>
+          Qualifikanten pro Gruppe (K.O.)
+          <input
+            type="number"
+            min={1}
+            value={qualifiersPerGroup}
+            onChange={(e) => setQualifiersPerGroup(Number(e.target.value))}
+          />
+        </label>
+      )}
+
+      {format === 'groups_ko_tiered' && (
+        <label>
+          Platzierungs-Pools (Phase 2)
+          <input
+            type="number"
+            min={2}
+            max={Math.ceil(teams.length / groupCount)}
+            value={poolDepth}
+            onChange={(e) => setPoolDepth(Number(e.target.value))}
+          />
+        </label>
       )}
 
       <h3>Teams ({teams.length})</h3>
-      <p className="form-hint">Seeding: DVV vor WVV — 1 DVV-Punkt schlägt jede WVV-Zahl.</p>
+      {sportType === 'beach' && (
+        <p className="form-hint">Seeding: DVV vor WVV — 1 DVV-Punkt schlägt jede WVV-Zahl.</p>
+      )}
       <button type="button" className="test-data-btn" onClick={fillTestData}>
         ⚡ Testdaten einfügen
       </button>
@@ -216,20 +304,24 @@ export default function CreateTournamentForm({ onCreated }: Props) {
               required
             />
           )}
-          <input
-            placeholder="DVV"
-            type="number"
-            min={0}
-            value={team.dvv_points ?? ''}
-            onChange={(e) => updatePoints(i, 'dvv_points', e.target.value)}
-          />
-          <input
-            placeholder="WVV"
-            type="number"
-            min={0}
-            value={team.wvv_points ?? ''}
-            onChange={(e) => updatePoints(i, 'wvv_points', e.target.value)}
-          />
+          {sportType === 'beach' && (
+            <>
+              <input
+                placeholder="DVV"
+                type="number"
+                min={0}
+                value={team.dvv_points ?? ''}
+                onChange={(e) => updatePoints(i, 'dvv_points', e.target.value)}
+              />
+              <input
+                placeholder="WVV"
+                type="number"
+                min={0}
+                value={team.wvv_points ?? ''}
+                onChange={(e) => updatePoints(i, 'wvv_points', e.target.value)}
+              />
+            </>
+          )}
           <button
             type="button"
             title="Team entfernen"

@@ -1,4 +1,9 @@
-export type TournamentFormat = 'single_elim' | 'double_elim' | 'groups_ko'
+export type TournamentFormat =
+  | 'single_elim'
+  | 'double_elim'
+  | 'groups_ko'
+  | 'groups_ko_tiered'
+export type SportType = 'beach' | 'hall' | 'grass'
 
 export interface Tournament {
   tournament_id?: number

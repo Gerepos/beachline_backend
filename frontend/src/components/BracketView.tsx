@@ -5,6 +5,7 @@ import { useRealtime } from '../hooks/useRealtime'
 import { formatLabel } from '../labels'
 import MatchCard from './MatchCard'
 import DoubleEliminationBracket from './DoubleEliminationBracket'
+import TieredPlacementBracket from './TieredPlacementBracket'
 import { computeBracketMeta } from '../bracketMeta'
 import ResultPanel from './ResultPanel'
 import GroupsPanel from './GroupsPanel'
@@ -46,6 +47,18 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
   useRealtime(bracket?.tournament.tournament_id, (updatedMatch, updatedSets) => {
     setBracket((prev) => {
       if (!prev) return prev
+      // A match belonging to a group we don't know about yet (e.g. a groups_ko_tiered
+      // placement pool created mid-tournament) means the WS payload alone isn't
+      // enough - it only carries match/set data, never new Group rows. Resync
+      // the whole tournament instead of patching in a match with no group to
+      // render it under.
+      if (
+        updatedMatch.group_id !== null &&
+        !prev.groups.some((g) => g.group_id === updatedMatch.group_id)
+      ) {
+        getTournament(code).then(setBracket)
+        return prev
+      }
       // Upsert: an existing match is replaced; a brand-new one (e.g. a knockout
       // match created when the group stage completes) is appended, so the KO
       // bracket appears live without a reload.
@@ -75,6 +88,7 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
   const knockoutMatches = bracket.matches.filter((m) => m.bracket !== 'group')
   const winnerRounds = groupByRound(knockoutMatches.filter((m) => m.bracket === 'winner'))
   const isDouble = bracket.tournament.format === 'double_elim'
+  const isTiered = bracket.tournament.format === 'groups_ko_tiered'
   const meta = computeBracketMeta(knockoutMatches, bracket.tournament.format)
 
   return (
@@ -108,7 +122,15 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
         />
 
         <div className="knockout">
-          {isDouble ? (
+          {isTiered ? (
+            <TieredPlacementBracket
+              matches={knockoutMatches}
+              teams={bracket.teams}
+              courts={bracket.tournament.courts}
+              sets={bracket.sets}
+              onSelectMatch={setSelectedMatch}
+            />
+          ) : isDouble ? (
             <DoubleEliminationBracket
               matches={knockoutMatches}
               teams={bracket.teams}

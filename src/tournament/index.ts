@@ -13,8 +13,22 @@ export {
 export { buildSingleElimination } from './winnerBracket'
 export { buildDoubleElimination } from './doubleElimination'
 export { buildGroupStage, GroupStage } from './groupStage'
+export {
+  assignPlacementPools,
+  buildPlacementPoolMatches,
+  crossSeedBandParticipants,
+  buildBand,
+  Band
+} from './placementBands'
 export { assignCourts, ScheduledMatch } from './scheduler'
-export { setWinner, matchWinner, totalPoints, SetScore } from './scoring'
+export {
+  setWinner,
+  matchWinner,
+  totalPoints,
+  validateSetPoints,
+  SetScore,
+  SetRules
+} from './scoring'
 export {
   computeGroupStandings,
   selectSeededQualifiers,

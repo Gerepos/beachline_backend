@@ -10,11 +10,16 @@ interface Props {
   onSelectMatch: (match: Match) => void
 }
 
-export default function GroupsPanel({ groups, teams, matches, courts, sets, onSelectMatch }: Props) {
-  if (groups.length === 0) return null
-
+function GroupCards({
+  groups,
+  teams,
+  matches,
+  courts,
+  sets,
+  onSelectMatch
+}: Props) {
   return (
-    <div className="groups-panel">
+    <>
       {groups.map((group) => {
         const groupMatches = matches.filter((m) => m.group_id === group.group_id)
         return (
@@ -35,6 +40,41 @@ export default function GroupsPanel({ groups, teams, matches, courts, sets, onSe
           </div>
         )
       })}
+    </>
+  )
+}
+
+export default function GroupsPanel({ groups, teams, matches, courts, sets, onSelectMatch }: Props) {
+  if (groups.length === 0) return null
+
+  const phase1Groups = groups.filter((g) => g.phase === 1)
+  const phase2Groups = groups.filter((g) => g.phase === 2)
+  const hasPhase2 = phase2Groups.length > 0
+
+  return (
+    <div className="groups-panel">
+      {hasPhase2 && <h3 className="groups-phase-heading">Gruppenphase</h3>}
+      <GroupCards
+        groups={phase1Groups}
+        teams={teams}
+        matches={matches}
+        courts={courts}
+        sets={sets}
+        onSelectMatch={onSelectMatch}
+      />
+      {hasPhase2 && (
+        <>
+          <h3 className="groups-phase-heading">Platzierungsgruppen</h3>
+          <GroupCards
+            groups={phase2Groups}
+            teams={teams}
+            matches={matches}
+            courts={courts}
+            sets={sets}
+            onSelectMatch={onSelectMatch}
+          />
+        </>
+      )}
     </div>
   )
 }

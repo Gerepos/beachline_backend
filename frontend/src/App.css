@@ -442,6 +442,14 @@
   background: var(--surface);
 }
 
+.groups-phase-heading {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin: 4px 0 -4px;
+}
+
 .group-card h4 {
   font-size: 15px;
   margin-bottom: 4px;

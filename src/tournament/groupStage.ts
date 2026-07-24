@@ -35,7 +35,9 @@ export function buildGroupStage(
 
 // Circle method: fix one participant, rotate the rest each round.
 // A `null` participant (added for odd-sized groups) means that slot sits out.
-function roundRobinMatches(
+// Exported so other group-round-generators (e.g. placement pools) can reuse it
+// without duplicating the pairing logic.
+export function roundRobinMatches(
   group: BracketTeam[],
   groupIndex: number,
   nextId: () => number

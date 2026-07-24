@@ -1,7 +1,7 @@
 import { PoolClient } from 'pg'
 import Pool from './pool'
-import { matchWinner, SetScore } from '../tournament'
-import { generateKnockoutStage } from './tournamentQueries'
+import { matchWinner, validateSetPoints, SetRules, SetScore } from '../tournament'
+import { generateKnockoutStage, advanceTieredTournament } from './tournamentQueries'
 
 // Thrown when a write is attempted without the correct tournament access code.
 // The route maps this to 403 (as opposed to the generic 400 for domain errors).
@@ -67,12 +67,30 @@ async function buildUpdates(client: PoolClient, matches: (MatchRow | null)[]) {
   return updates
 }
 
+async function getTournamentRules(
+  client: PoolClient,
+  tournamentId: number
+): Promise<SetRules> {
+  const res = await client.query(
+    `SELECT points_per_set, deciding_set_points, sets_to_win
+     FROM "Tournaments" WHERE tournament_id = $1`,
+    [tournamentId]
+  )
+  const row = res.rows[0]
+  return {
+    pointsPerSet: row?.points_per_set,
+    decidingSetPoints: row?.deciding_set_points,
+    setsToWin: row?.sets_to_win
+  }
+}
+
 async function applyResult(
   client: PoolClient,
   match: MatchRow,
-  sets: SetScore[]
+  sets: SetScore[],
+  rules: SetRules
 ) {
-  const winnerSlot = matchWinner(sets)
+  const winnerSlot = matchWinner(sets, rules)
   const winnerId =
     winnerSlot === 1 ? match.team1_id : winnerSlot === 2 ? match.team2_id : null
   const loserId =
@@ -147,6 +165,9 @@ interface MatchRow {
   match_id: number
   tournament_id: number
   bracket: string
+  group_id: number | null
+  round: number
+  tier: number | null
   team1_id: number | null
   team2_id: number | null
   winner_id: number | null
@@ -155,6 +176,50 @@ interface MatchRow {
   next_slot: number | null
   loser_next_match_id: number | null
   loser_next_slot: number | null
+}
+
+// Once a downstream stage has been generated FROM a group/band result, that
+// result is frozen - undoing it would invalidate whatever was already built
+// on top of it (qualifiers, placement pools, or the next placement band).
+async function assertUndoAllowed(client: PoolClient, match: MatchRow) {
+  if (match.bracket === 'group') {
+    const downstreamExists = await client.query(
+      `SELECT 1 FROM "Matches" WHERE tournament_id = $1 AND bracket <> 'group' LIMIT 1`,
+      [match.tournament_id]
+    )
+    if ((downstreamExists.rowCount ?? 0) > 0) {
+      throw new Error(
+        'KO-Phase bereits erzeugt - Gruppenergebnis kann nicht mehr rückgängig gemacht werden'
+      )
+    }
+    if (match.group_id) {
+      const groupPhase = await client.query(
+        `SELECT phase FROM "Groups" WHERE group_id = $1`,
+        [match.group_id]
+      )
+      if (groupPhase.rows[0]?.phase === 1) {
+        const phase2Exists = await client.query(
+          `SELECT 1 FROM "Groups" WHERE tournament_id = $1 AND phase = 2 LIMIT 1`,
+          [match.tournament_id]
+        )
+        if ((phase2Exists.rowCount ?? 0) > 0) {
+          throw new Error(
+            'Platzierungsgruppen bereits erzeugt - Gruppenergebnis kann nicht mehr rückgängig gemacht werden'
+          )
+        }
+      }
+    }
+  } else if (match.tier !== null && match.round === 1) {
+    const nextTierExists = await client.query(
+      `SELECT 1 FROM "Matches" WHERE tournament_id = $1 AND tier = $2 LIMIT 1`,
+      [match.tournament_id, match.tier + 1]
+    )
+    if ((nextTierExists.rowCount ?? 0) > 0) {
+      throw new Error(
+        'Nächste Platzierungsrunde bereits erzeugt - Ergebnis kann nicht mehr rückgängig gemacht werden'
+      )
+    }
+  }
 }
 
 export async function addSetResult(
@@ -178,7 +243,9 @@ export async function addSetResult(
     if (match.status === 'done') {
       throw new Error('Match ist bereits abgeschlossen, erst rückgängig machen')
     }
+    validateSetPoints(points_team1, points_team2)
 
+    const rules = await getTournamentRules(client, match.tournament_id)
     const activeSets = await getActiveSets(client, matchId)
     const nextSetNumber = activeSets.length + 1
     await client.query(
@@ -191,7 +258,7 @@ export async function addSetResult(
       ...activeSets,
       { set_number: nextSetNumber, points_team1, points_team2 }
     ]
-    await applyResult(client, match, updatedSets)
+    await applyResult(client, match, updatedSets, rules)
     const affected = await getAffectedMatches(client, match)
     // Deciding the last group match transitions a groups_ko tournament into
     // its knockout stage (no-op for other formats / incomplete groups).
@@ -199,13 +266,18 @@ export async function addSetResult(
       match.bracket === 'group'
         ? await generateKnockoutStage(client, match.tournament_id)
         : []
+    // Same idea for groups_ko_tiered, but it can trigger off any match
+    // (phase-1 group, phase-2 pool, or band match) - self-guarded, cheap
+    // no-op for every other format.
+    const tieredMatches = await advanceTieredTournament(client, match.tournament_id)
 
     await client.query('COMMIT')
     const mainMatch = await getMatchRow(client, matchId)
     const updates = await buildUpdates(client, [
       mainMatch,
       ...affected,
-      ...koMatches
+      ...koMatches,
+      ...tieredMatches
     ])
     return { match: mainMatch, updates }
   } catch (err) {
@@ -225,19 +297,9 @@ export async function undoLastSet(matchId: number, code: string) {
     if (!match) throw new Error('Match nicht gefunden')
     await assertAccess(client, match.tournament_id, code)
 
-    // Once the knockout stage has been generated, group results are frozen -
-    // undoing one would invalidate the qualification the bracket is built on.
-    if (match.bracket === 'group') {
-      const koExists = await client.query(
-        `SELECT 1 FROM "Matches" WHERE tournament_id = $1 AND bracket <> 'group' LIMIT 1`,
-        [match.tournament_id]
-      )
-      if ((koExists.rowCount ?? 0) > 0) {
-        throw new Error(
-          'KO-Phase bereits erzeugt - Gruppenergebnis kann nicht mehr rückgängig gemacht werden'
-        )
-      }
-    }
+    // Once a downstream stage has been generated from this result, it's
+    // frozen - undoing it would invalidate what was already built on top.
+    await assertUndoAllowed(client, match)
 
     if (
       (await hasAnySets(client, match.next_match_id)) ||
@@ -262,8 +324,9 @@ export async function undoLastSet(matchId: number, code: string) {
     if (match.winner_id) {
       await clearPropagation(client, match)
     }
+    const rules = await getTournamentRules(client, match.tournament_id)
     const remainingSets = activeSets.slice(0, -1)
-    await applyResult(client, match, remainingSets)
+    await applyResult(client, match, remainingSets, rules)
     const affected = await getAffectedMatches(client, match)
 
     await client.query('COMMIT')
