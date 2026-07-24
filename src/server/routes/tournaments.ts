@@ -10,8 +10,16 @@ const router = Router()
 
 router.post('/', async (req, res) => {
   const body = req.body ?? {}
-  const { start, courts, password, format, court_count, groupCount, teams } =
-    body
+  const {
+    start,
+    courts,
+    password,
+    format,
+    court_count,
+    groupCount,
+    qualifiersPerGroup,
+    teams
+  } = body
 
   if (
     !start ||
@@ -35,6 +43,7 @@ router.post('/', async (req, res) => {
     format,
     court_count,
     groupCount,
+    qualifiersPerGroup,
     teams
   }
 

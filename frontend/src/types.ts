@@ -79,5 +79,6 @@ export interface CreateTournamentInput {
   format: TournamentFormat
   court_count: number
   groupCount?: number
+  qualifiersPerGroup?: number
   teams: CreateTeamInput[]
 }

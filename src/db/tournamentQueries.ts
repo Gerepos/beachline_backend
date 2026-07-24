@@ -6,7 +6,10 @@ import {
   ScheduledMatch,
   buildGroupStage,
   buildKnockoutBracket,
+  buildSingleElimination,
   assignCourts,
+  computeGroupStandings,
+  selectSeededQualifiers,
   MIN_TEAMS
 } from '../tournament'
 import { TournamentFormat } from '../shared'
@@ -28,6 +31,7 @@ export interface CreateTournamentInput {
   format: TournamentFormat
   court_count: number
   groupCount?: number
+  qualifiersPerGroup?: number
   teams: CreateTeamInput[]
 }
 
@@ -45,15 +49,19 @@ async function insertTournamentRow(
   client: PoolClient,
   input: CreateTournamentInput
 ) {
+  const qualifiersPerGroup =
+    input.format === 'groups_ko' ? input.qualifiersPerGroup ?? null : null
   const res = await client.query(
-    `INSERT INTO "Tournaments" (start, courts, password, format, court_count)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *;`,
+    `INSERT INTO "Tournaments"
+       (start, courts, password, format, court_count, qualifiers_per_group)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;`,
     [
       formatToTimestamp(input.start),
       input.courts,
       input.password,
       input.format,
-      input.court_count
+      input.court_count,
+      qualifiersPerGroup
     ]
   )
   return res.rows[0]
@@ -162,6 +170,14 @@ export async function createTournamentWithBracket(
     (!input.groupCount || input.groupCount < 1)
   ) {
     throw new Error('groupCount ist für format "groups_ko" erforderlich')
+  }
+  if (
+    input.format === 'groups_ko' &&
+    (!input.qualifiersPerGroup || input.qualifiersPerGroup < 1)
+  ) {
+    throw new Error(
+      'qualifiersPerGroup ist für format "groups_ko" erforderlich'
+    )
   }
 
   const client = await Pool.connect()
@@ -295,4 +311,99 @@ export async function getBracket(tournamentId: number) {
     )
   ])
   return { teams: teams.rows, groups: groups.rows, matches: matches.rows, sets: sets.rows }
+}
+
+// For 'groups_ko': once every group match is decided, build the knockout
+// bracket from the top-N of each group (rank-major cross seeded) and persist
+// it. Idempotent and guarded - returns the newly created knockout match rows
+// (empty array when nothing was generated). Runs inside the caller's
+// transaction (same client) so the group result and the new bracket commit
+// atomically.
+export async function generateKnockoutStage(
+  client: PoolClient,
+  tournamentId: number
+) {
+  const tRes = await client.query(
+    `SELECT format, court_count, qualifiers_per_group
+     FROM "Tournaments" WHERE tournament_id = $1`,
+    [tournamentId]
+  )
+  const tournament = tRes.rows[0]
+  if (
+    !tournament ||
+    tournament.format !== 'groups_ko' ||
+    !tournament.qualifiers_per_group
+  ) {
+    return []
+  }
+
+  // Already generated? Only group matches exist before the transition.
+  const koExists = await client.query(
+    `SELECT 1 FROM "Matches" WHERE tournament_id = $1 AND bracket <> 'group' LIMIT 1`,
+    [tournamentId]
+  )
+  if ((koExists.rowCount ?? 0) > 0) return []
+
+  // All group matches decided?
+  const pending = await client.query(
+    `SELECT 1 FROM "Matches"
+     WHERE tournament_id = $1 AND bracket = 'group' AND status <> 'done' LIMIT 1`,
+    [tournamentId]
+  )
+  if ((pending.rowCount ?? 0) > 0) return []
+  const anyGroup = await client.query(
+    `SELECT 1 FROM "Matches" WHERE tournament_id = $1 AND bracket = 'group' LIMIT 1`,
+    [tournamentId]
+  )
+  if ((anyGroup.rowCount ?? 0) === 0) return []
+
+  const [teamsR, groupsR, matchesR, setsR] = await Promise.all([
+    client.query(`SELECT * FROM "Teams" WHERE tournament_id = $1`, [
+      tournamentId
+    ]),
+    client.query(
+      `SELECT * FROM "Groups" WHERE tournament_id = $1 ORDER BY group_id`,
+      [tournamentId]
+    ),
+    client.query(`SELECT * FROM "Matches" WHERE tournament_id = $1`, [
+      tournamentId
+    ]),
+    client.query(
+      `SELECT s.* FROM "Sets" s
+       JOIN "Matches" m ON m.match_id = s.match_id
+       WHERE m.tournament_id = $1 AND s.voided = false`,
+      [tournamentId]
+    )
+  ])
+
+  const namesByTeamId = new Map<number, string>(
+    teamsR.rows.map((t) => [
+      t.team_id,
+      teamDisplayName(t.player1_name, t.player2_name)
+    ])
+  )
+  const standings = computeGroupStandings(
+    teamsR.rows,
+    groupsR.rows.map((g) => g.group_id),
+    matchesR.rows,
+    setsR.rows
+  )
+  const qualifiers = selectSeededQualifiers(
+    standings,
+    namesByTeamId,
+    tournament.qualifiers_per_group
+  )
+  if (qualifiers.length < 2) return []
+
+  const koMatches = buildSingleElimination(qualifiers)
+  const scheduled = assignCourts(koMatches, tournament.court_count)
+  await persistMatches(client, tournamentId, scheduled, null)
+
+  const created = await client.query(
+    `SELECT * FROM "Matches"
+     WHERE tournament_id = $1 AND bracket <> 'group'
+     ORDER BY round, position`,
+    [tournamentId]
+  )
+  return created.rows
 }

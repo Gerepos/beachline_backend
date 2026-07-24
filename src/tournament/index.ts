@@ -9,6 +9,14 @@ export { buildDoubleElimination } from './doubleElimination'
 export { buildGroupStage, GroupStage } from './groupStage'
 export { assignCourts, ScheduledMatch } from './scheduler'
 export { setWinner, matchWinner, totalPoints, SetScore } from './scoring'
+export {
+  computeGroupStandings,
+  selectSeededQualifiers,
+  StandingsTeam,
+  StandingsMatch,
+  StandingsSet,
+  GroupStanding
+} from './groupStandings'
 
 export const MIN_TEAMS = 8
 

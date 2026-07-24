@@ -16,6 +16,7 @@ export default function CreateTournamentForm({ onCreated }: Props) {
   const [format, setFormat] = useState<TournamentFormat>('single_elim')
   const [courtCount, setCourtCount] = useState(2)
   const [groupCount, setGroupCount] = useState(2)
+  const [qualifiersPerGroup, setQualifiersPerGroup] = useState(2)
   const [teams, setTeams] = useState<CreateTeamInput[]>(
     Array.from({ length: 8 }, emptyTeam)
   )
@@ -48,6 +49,7 @@ export default function CreateTournamentForm({ onCreated }: Props) {
         format,
         court_count: courtCount,
         groupCount: format === 'groups_ko' ? groupCount : undefined,
+        qualifiersPerGroup: format === 'groups_ko' ? qualifiersPerGroup : undefined,
         teams: teams.map((t) => ({
           ...t,
           player2_name: t.player2_name?.trim() || undefined
@@ -95,15 +97,26 @@ export default function CreateTournamentForm({ onCreated }: Props) {
       </label>
 
       {format === 'groups_ko' && (
-        <label>
-          Anzahl Gruppen
-          <input
-            type="number"
-            min={1}
-            value={groupCount}
-            onChange={(e) => setGroupCount(Number(e.target.value))}
-          />
-        </label>
+        <>
+          <label>
+            Anzahl Gruppen
+            <input
+              type="number"
+              min={1}
+              value={groupCount}
+              onChange={(e) => setGroupCount(Number(e.target.value))}
+            />
+          </label>
+          <label>
+            Qualifikanten pro Gruppe (K.O.)
+            <input
+              type="number"
+              min={1}
+              value={qualifiersPerGroup}
+              onChange={(e) => setQualifiersPerGroup(Number(e.target.value))}
+            />
+          </label>
+        </>
       )}
 
       <h3>Teams ({teams.length})</h3>

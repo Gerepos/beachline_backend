@@ -41,14 +41,17 @@ export default function BracketView({ code, onBack, theme, onToggleTheme }: Prop
   useRealtime(bracket?.tournament.tournament_id, (updatedMatch, updatedSets) => {
     setBracket((prev) => {
       if (!prev) return prev
+      // Upsert: an existing match is replaced; a brand-new one (e.g. a knockout
+      // match created when the group stage completes) is appended, so the KO
+      // bracket appears live without a reload.
+      const exists = prev.matches.some((m) => m.match_id === updatedMatch.match_id)
+      const matches = exists
+        ? prev.matches.map((m) => (m.match_id === updatedMatch.match_id ? updatedMatch : m))
+        : [...prev.matches, updatedMatch]
       // Replace this match's sets with the freshly broadcast ones so every
       // viewer sees live per-set scores, not just the match status.
       const otherSets = prev.sets.filter((s) => s.match_id !== updatedMatch.match_id)
-      return {
-        ...prev,
-        matches: prev.matches.map((m) => (m.match_id === updatedMatch.match_id ? updatedMatch : m)),
-        sets: [...otherSets, ...updatedSets]
-      }
+      return { ...prev, matches, sets: [...otherSets, ...updatedSets] }
     })
     setSelectedMatch((prev) => (prev && prev.match_id === updatedMatch.match_id ? updatedMatch : prev))
   })

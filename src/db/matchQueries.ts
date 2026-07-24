@@ -1,6 +1,7 @@
 import { PoolClient } from 'pg'
 import Pool from './pool'
 import { matchWinner, SetScore } from '../tournament'
+import { generateKnockoutStage } from './tournamentQueries'
 
 // Thrown when a write is attempted without the correct tournament access code.
 // The route maps this to 403 (as opposed to the generic 400 for domain errors).
@@ -144,6 +145,7 @@ async function hasAnySets(
 interface MatchRow {
   match_id: number
   tournament_id: number
+  bracket: string
   team1_id: number | null
   team2_id: number | null
   winner_id: number | null
@@ -190,10 +192,20 @@ export async function addSetResult(
     ]
     await applyResult(client, match, updatedSets)
     const affected = await getAffectedMatches(client, match)
+    // Deciding the last group match transitions a groups_ko tournament into
+    // its knockout stage (no-op for other formats / incomplete groups).
+    const koMatches =
+      match.bracket === 'group'
+        ? await generateKnockoutStage(client, match.tournament_id)
+        : []
 
     await client.query('COMMIT')
     const mainMatch = await getMatchRow(client, matchId)
-    const updates = await buildUpdates(client, [mainMatch, ...affected])
+    const updates = await buildUpdates(client, [
+      mainMatch,
+      ...affected,
+      ...koMatches
+    ])
     return { match: mainMatch, updates }
   } catch (err) {
     await client.query('ROLLBACK')
@@ -211,6 +223,20 @@ export async function undoLastSet(matchId: number, code: string) {
     const match: MatchRow | null = await getMatchRow(client, matchId)
     if (!match) throw new Error('Match nicht gefunden')
     await assertAccess(client, match.tournament_id, code)
+
+    // Once the knockout stage has been generated, group results are frozen -
+    // undoing one would invalidate the qualification the bracket is built on.
+    if (match.bracket === 'group') {
+      const koExists = await client.query(
+        `SELECT 1 FROM "Matches" WHERE tournament_id = $1 AND bracket <> 'group' LIMIT 1`,
+        [match.tournament_id]
+      )
+      if ((koExists.rowCount ?? 0) > 0) {
+        throw new Error(
+          'KO-Phase bereits erzeugt - Gruppenergebnis kann nicht mehr rückgängig gemacht werden'
+        )
+      }
+    }
 
     if (
       (await hasAnySets(client, match.next_match_id)) ||
