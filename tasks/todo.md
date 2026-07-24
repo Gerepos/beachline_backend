@@ -17,7 +17,7 @@ Status-Marker: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt (verifiziert).
 - [x] Schritt 2: Migration + `tournamentQueries.ts`/`matchQueries.ts`-Anbindung + Integrationstests — **Checkpoint**
 - [x] Schritt 3: Frontend (Formular, Gruppen-Panel, Band-Kaskade-Ansicht)
 - [x] Schritt 4: Browser-Smoke-Test komplettes Turnier
-- [ ] Danach: Commit + Obsidian-Vault aktualisieren
+- [x] Danach: Commit (`8fa9b9c`) + Obsidian-Vault aktualisieren ([[v1.2]], Changelog, Projektübersicht, Datenmodell, 07 - Offene Fragen)
 
 ### Fortschritt
 
